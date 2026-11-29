@@ -122,6 +122,23 @@ export function calidadEmpresaDe(ref: Record<string, unknown>): CalidadEmpresaDe
     autofinanciado: regla(x['autofinanciado']), avisos: arr(x['avisos']).map(textoCorto),
   };
 }
+/** v0.100: respuestas de la IA a las preguntas 1 y 2 (referencias.preguntas_negocio). Solo lectura. */
+export interface PreguntasNegocioDetalle {
+  como_gana_dinero: { estado: string | null; frases: string[]; texto: string | null };
+  ventaja_competitiva: { estado: string | null; existe: string | null; cual: string | null; texto: string | null };
+  modelo: string | null; avisos: string[];
+}
+export function preguntasNegocioDe(ref: Record<string, unknown>): PreguntasNegocioDetalle | null {
+  const x = ref['preguntas_negocio'];
+  if (!esObj(x)) return null;
+  const g = esObj(x['como_gana_dinero']) ? x['como_gana_dinero'] : {};
+  const v = esObj(x['ventaja_competitiva']) ? x['ventaja_competitiva'] : {};
+  return {
+    como_gana_dinero: { estado: txt(g['estado']), frases: arr(g['frases']).map(textoCorto), texto: txt(g['texto']) },
+    ventaja_competitiva: { estado: txt(v['estado']), existe: txt(v['existe']), cual: txt(v['cual']), texto: txt(v['texto']) },
+    modelo: txt(x['modelo']), avisos: arr(x['avisos']).map(textoCorto),
+  };
+}
 export interface FichaPropuestaDetalle {
   propuesta: Array<{ apartado: string; texto: string; fuente: string }>;
   no_propuestos: string[];
@@ -149,6 +166,8 @@ export interface CorridaDetalle {
   salud_financiera: SaludFinancieraDetalle | null;
   /** v0.99: filtro de calidad de la empresa (PCP y PMP); null si la corrida no lo trae. */
   calidad_empresa: CalidadEmpresaDetalle | null;
+  /** v0.100: preguntas 1 y 2 respondidas por la IA; null si la corrida no las trae. */
+  preguntas_negocio: PreguntasNegocioDetalle | null;
   dividendo_pmp: DividendoPmpDetalle | null;
   /** Borrador de la ficha de PMP-09 calculado por la corrida (no está aprobado); null si la corrida no lo trae. */
   ficha_propuesta: FichaPropuestaDetalle | null;
@@ -409,6 +428,7 @@ export async function detalleCorrida(cliente: ClienteLectura, corrida_id: unknow
       entrada_pcp: entradaPcpDe(ref),
       salud_financiera: saludFinancieraDe(ref),
       calidad_empresa: calidadEmpresaDe(ref),
+      preguntas_negocio: preguntasNegocioDe(ref),
       dividendo_pmp: dividendoPmpDe(ref),
       ficha_propuesta: fichaPropuestaDe(ref),
       valuacion: valuacionDe(ref),

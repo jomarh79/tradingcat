@@ -698,3 +698,9 @@ Decisión de Jaime (28-nov): en PCP y PMP solo se compran empresas grandes y meg
 - Tamaño o historial sin dato = NO_EVALUABLE (no se supone). Solo rige para posiciones nuevas, no para recompras.
 - El Motor lo aplica como Nivel 5a (`CALIDAD_EMPRESA`). /oficina muestra el bloque «Preguntas clave» al inicio del detalle.
 - Pendiente: preguntas 1 (cómo gana dinero) y 2 (ventaja competitiva) respondidas por la IA.
+
+## v0.100 — Preguntas 1 y 2 (IA) y etiqueta correcta de P/E
+
+- `agentes-ia/preguntas-negocio.ts`: llamada de IA aparte (no pasa por el Fundamental) para PCP y PMP en posiciones nuevas o abiertas (no recompras). Recibe nombre, sector, país, tus Notas de la watchlist y los márgenes TTM calculados por código. Responde (1) cómo gana dinero en EXACTAMENTE 3 frases y (2) ventaja competitiva (sí/no/dudosa y cuál). Código valida: 3 frases, cifras solo las de los márgenes recibidos, «sí» exige explicar cuál; 1 reintento. Solo advierte: nunca bloquea. Si la IA falla queda «sin datos» con aviso. La respuesta se marca «no verificada» (conocimiento general del modelo).
+- Se pide al FINAL de la corrida (después de los analistas y el Director) para no llamar a ningún modelo si algo falló antes. Se guarda en `referencias.preguntas_negocio`; /oficina la muestra en «Preguntas clave».
+- Corrección: `/api/fundamentals` de TradingCat es de Finnhub (peTTM), no de Webull. El P/E «W» de la comparación ahora se calcula con el EPS TTM de Webull (precio / EPS, solo si reporta en USD); el P/E de Finnhub queda como respaldo («F»).

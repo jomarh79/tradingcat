@@ -179,17 +179,19 @@ export function extraerMetricasWebull(income: unknown, fundamentals: unknown, pr
     if (viejo > 0) out.crecimiento_ventas = ((nuevo - viejo) / viejo) * 100;
   }
   const fj = esObj(fundamentals) ? fundamentals : {};
-  const pe = numW(fj['pe']);
+  // v0.100: /api/fundamentals de TradingCat es de FINNHUB (peTTM), no de Webull; ya no se presenta su P/E como dato de Webull. El P/E de Webull se calcula con su propio EPS TTM.
+  const peFinnhub = numW(fj['pe']);
   const epsTtm = numW(ttm['dilutedEps']);
   // Los estados de Webull vienen en la moneda de reporte (PDD, por ejemplo, en CNY) y el precio en USD: dividir uno entre otro da múltiplos falsos.
   const moneda = typeof ttm['currency'] === 'string' ? (ttm['currency'] as string).trim().toUpperCase() : null;
   const enUsd = moneda === null || moneda === '' || moneda === 'USD';
-  if (pe !== null && pe > 0) out.pe = pe;
-  else if (enUsd && precio !== null && epsTtm !== null && epsTtm > 0) out.pe = precio / epsTtm;
+  if (enUsd && precio !== null && epsTtm !== null && epsTtm > 0) out.pe = precio / epsTtm;
   const fwd = esObj(ij['forwardEps']) ? numW(ij['forwardEps']['eps']) : null;
-  // Forward P/E independiente de la moneda: P/E de Webull × (EPS TTM / EPS forward), ambos del mismo estado financiero.
-  if (pe !== null && pe > 0 && epsTtm !== null && epsTtm > 0 && fwd !== null && fwd > 0) out.pe_forward = pe * (epsTtm / fwd);
-  else if (enUsd && precio !== null && fwd !== null && fwd > 0) out.pe_forward = precio / fwd;
+  // Forward P/E: en USD = precio / EPS forward; en otra moneda, P/E × (EPS TTM / EPS forward), independiente de la moneda (ambos EPS son del mismo estado de Webull).
+  if (fwd !== null && fwd > 0) {
+    if (enUsd && precio !== null) out.pe_forward = precio / fwd;
+    else if (peFinnhub !== null && peFinnhub > 0 && epsTtm !== null && epsTtm > 0) out.pe_forward = peFinnhub * (epsTtm / fwd);
+  }
   return out;
 }
 

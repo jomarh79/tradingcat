@@ -21,6 +21,7 @@ import { clasificarTesisPropuesta, fundamentalMarcaCambio, hayTesisVigente } fro
 import { leer, obtenerDatosFundamental } from './datos-reales';
 import { FINNHUB_CABECERA_CLAVE, FINNHUB_URL_BASE } from './constantes';
 import { obtenerCotizacionVivo } from '../conexion/cotizacion-vivo';
+import { responderPreguntasNegocio } from './preguntas-negocio';
 import { evaluarCalidadEmpresa } from '../conexion/calidad-empresa';
 import { avisoRiesgoPais, paisEfectivo, riesgoDePais } from '../conexion/riesgo-pais';
 import { obtenerComparacionPares } from '../conexion/comparacion-pares';
@@ -192,6 +193,19 @@ export async function ejecutarAnalisisGuardado(cliente: ClienteGuardado, deps: D
   const watchlist = 'error' in wl
     ? { datos: null, avisos: [`${wl.error}; no se usan rol, negocio ni competidores de la watchlist`] }
     : interpretarWatchlist(wl.filas, ticker, portafolio);
+  // v0.100: preguntas 1 (cómo gana dinero) y 2 (ventaja competitiva) de PCP y PMP, respondidas por la IA con el perfil de la empresa. Solo advierte; nunca bloquea.
+  // No se piden en recompras. Si la IA falla queda «sin datos» con un aviso.
+  let preguntas_negocio: (() => Promise<Awaited<ReturnType<typeof responderPreguntasNegocio>>>) | undefined;
+  if ((portafolio === 'PCP' || portafolio === 'PMP') && !es_recompra) {
+    const perfilObj = typeof perfil_finnhub === 'object' && perfil_finnhub !== null ? (perfil_finnhub as Record<string, unknown>) : {};
+    const ttmObj = (() => { const inc = (resto as Record<string, unknown>)['income_statement']; const t = typeof inc === 'object' && inc !== null ? (inc as Record<string, unknown>)['ttm'] : null; return typeof t === 'object' && t !== null ? (t as Record<string, unknown>) : {}; })();
+    const rev = typeof ttmObj['revenue'] === 'number' ? ttmObj['revenue'] : null;
+    const pct = (x: unknown): number | null => (rev !== null && rev > 0 && typeof x === 'number' && Number.isFinite(x) ? Math.round((x / rev) * 1000) / 10 : null);
+    preguntas_negocio = () => responderPreguntasNegocio(deps.llamar, deps.modelo_analista, {
+      ticker, nombre: typeof perfilObj['name'] === 'string' ? (perfilObj['name'] as string) : null, industria, pais: typeof pais_codigo === 'string' ? pais_codigo : null,
+      notas: watchlist.datos?.negocio ?? null, margen_operativo_pct: pct(ttmObj['opIncome']), margen_neto_pct: pct(ttmObj['netIncome']),
+    });
+  }
   // v0.96: riesgo país del ticker analizado (lista fija editable de conexion/riesgo-pais.ts); solo aviso
   const paisEf = paisEfectivo(ticker, pais_codigo).codigo;
   const riesgo_pais = paisEf !== null ? riesgoDePais(paisEf) : null;
@@ -318,7 +332,7 @@ export async function ejecutarAnalisisGuardado(cliente: ClienteGuardado, deps: D
     snapshot_id, snapshot_generado_en: ahora, snapshot_fecha_datos: fechaEnZona(new Date(ahora), ZONA_OFICINA), expediente_id: exp.expediente_id, posicion_existe,
     reglas_versiones_ids: [], tesis_ref: null, parametros: par.filas as unknown as FilaParametro[], velas: velas.ok ? velas.velas : null,
     sobres: { [AGENTE_FUNDAMENTAL]: sobreFundamental, [AGENTE_TECNICO]: sobreTecnico }, sobre_auditor: null,
-    ...(ficha_datos !== undefined ? { ficha_datos } : {}), ...(salud_financiera !== undefined ? { salud_financiera } : {}), ...(calidad_empresa !== undefined ? { calidad_empresa } : {}), ...(dividendo_pmp !== undefined ? { dividendo_pmp } : {}), ...(valuacion !== undefined ? { valuacion_modelo: valuacion } : {}), ...(typeof rolExp === 'string' && rolExp !== '' ? { rol_expediente: rolExp } : {}), watchlist: watchlist.datos, ...(watchlist.avisos.length + avisos_pcp.length > 0 ? { avisos: [...watchlist.avisos, ...avisos_pcp] } : {}),
+    ...(ficha_datos !== undefined ? { ficha_datos } : {}), ...(salud_financiera !== undefined ? { salud_financiera } : {}), ...(calidad_empresa !== undefined ? { calidad_empresa } : {}), ...(preguntas_negocio !== undefined ? { preguntas_negocio } : {}), ...(dividendo_pmp !== undefined ? { dividendo_pmp } : {}), ...(valuacion !== undefined ? { valuacion_modelo: valuacion } : {}), ...(typeof rolExp === 'string' && rolExp !== '' ? { rol_expediente: rolExp } : {}), watchlist: watchlist.datos, ...(watchlist.avisos.length + avisos_pcp.length > 0 ? { avisos: [...watchlist.avisos, ...avisos_pcp] } : {}),
     ...(salida_pcp !== undefined ? { salida_pcp } : {}),
     ...(salida_pmp !== undefined ? { salida_pmp: { monto_invertido: salida_pmp.monto_invertido, niveles: salida_pmp.niveles, senales_previas: salida_pmp.senales_previas, stop: salida_pmp.stop } } : {}),
     ...(recompra_plp !== undefined ? { recompra_plp } : {}),

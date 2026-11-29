@@ -228,6 +228,8 @@ export interface DatosCongelados {
   dividendo_pmp?: unknown;
   /** v0.99: filtro de calidad de la empresa (PCP y PMP). */
   calidad_empresa?: unknown;
+  /** v0.100: respuestas de la IA a las preguntas 1 y 2 (cómo gana dinero, ventaja competitiva). */
+  preguntas_negocio?: unknown | (() => Promise<unknown>);
   /** v0.60: rol que el expediente tiene registrado (columna rol_posicion); la ficha lo usa cuando la watchlist no declara rol. */
   rol_expediente?: string | null;
   /** v0.35: avisos de la capa de datos (por ejemplo watchlist) que quedan en `referencias.avisos`. */
@@ -663,6 +665,8 @@ export async function ejecutarCorrida(
   const salida_motor = decidir(entrada_motor);
 
   const finalizada_at = puertos.ahora();
+  // v0.100: las respuestas de la IA a las preguntas 1 y 2 se piden al FINAL (después de los analistas y del Director): así no se llama a ningún modelo si algo falló antes. Si falla, solo no aparecen.
+  const preguntas_negocio_listas: unknown = typeof datos.preguntas_negocio === 'function' ? await (datos.preguntas_negocio as () => Promise<unknown>)().catch(() => null) : datos.preguntas_negocio;
   const referencias: Record<string, unknown> = {
     posicion: `${sol.ticker}:${portafolio}`,
     autorizacion_usuario: null,
@@ -690,6 +694,7 @@ export async function ejecutarCorrida(
       })() } : {}),
     ...((portafolio === 'PCP' || portafolio === 'PMP') && typeof datos.salud_financiera === 'object' && datos.salud_financiera !== null ? { salud_financiera: datos.salud_financiera } : {}),
     ...((portafolio === 'PCP' || portafolio === 'PMP') && typeof datos.calidad_empresa === 'object' && datos.calidad_empresa !== null ? { calidad_empresa: datos.calidad_empresa } : {}),
+    ...((portafolio === 'PCP' || portafolio === 'PMP') && typeof preguntas_negocio_listas === 'object' && preguntas_negocio_listas !== null ? { preguntas_negocio: preguntas_negocio_listas } : {}),
     // v0.63: el cálculo de valuación por código (P/E, EPS, precio objetivo, ganancia anualizada) queda en la corrida para poder verlo y cotejarlo en /oficina
     ...(typeof datos.valuacion_modelo === 'object' && datos.valuacion_modelo !== null ? { valuacion_modelo: datos.valuacion_modelo } : {}),
     // v0.36: borrador de la ficha de PMP-09 (no cuenta hasta que el usuario lo apruebe); se arma solo con velas y watchlist ya leídas

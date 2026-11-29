@@ -62,11 +62,11 @@ describe('v0.92: comparación con pares (ranking promedio)', () => {
   it('Webull manda: márgenes, crecimiento, P/E y Forward P/E salen de Webull; Finnhub solo completa (ROE, deuda/capital, EV/EBITDA)', () => {
     const inc = { success: true, ttm: { revenue: 1000, opIncome: 100, netIncome: 80, dilutedEps: 4 }, annual: [{ endDate: '2024-12-31', revenue: 800 }, { endDate: '2025-12-31', revenue: 1000 }], forwardEps: { eps: 5 } };
     const w = extraerMetricasWebull(inc, { pe: 22 }, 50);
-    expect(w).toMatchObject({ margen_operativo: 10, margen_neto: 8, crecimiento_ventas: 25, pe: 22, pe_forward: 17.6 });
+    expect(w).toMatchObject({ margen_operativo: 10, margen_neto: 8, crecimiento_ventas: 25, pe: 12.5, pe_forward: 10 });   // P/E y Forward P/E de Webull = precio (50) / su EPS (4 y 5); el pe de /api/fundamentals es de Finnhub y no se presenta como de Webull
     expect(w.roe).toBeUndefined();
     const fin = extraerMetricas({ metric: { peTTM: 99, operatingMarginTTM: 1, roeTTM: 30, 'totalDebt/totalEquityQuarterly': 0.4, 'currentEv/ebitdaTTM': 12 } });
     const u = unirFuentes(w, fin);
-    expect(u.metricas).toMatchObject({ pe: 22, margen_operativo: 10, roe: 30, deuda_capital: 0.4, ev_ebitda: 12 });
+    expect(u.metricas).toMatchObject({ pe: 12.5, margen_operativo: 10, roe: 30, deuda_capital: 0.4, ev_ebitda: 12 });
     expect(u.fuentes).toMatchObject({ pe: 'webull', margen_operativo: 'webull', roe: 'finnhub', deuda_capital: 'finnhub', ev_ebitda: 'finnhub' });
   });
   it('sin P/E de Webull se calcula con el precio y el EPS TTM; sin precio no se inventa', () => {
