@@ -202,30 +202,35 @@ function buildTtm(rawQuarterly: RawIncomeEntry[]): Parsed | null {
   };
 }
 
-// ── Forward EPS — suma de los PRÓXIMOS 4 TRIMESTRES consecutivos (no por año fiscal calendario) ──
-// Webull solo regresa ~5 trimestres en total, casi nunca 4 completos dentro de un mismo año fiscal,
-// así que agrupar por año daba sumas parciales (1-2 trimestres) disfrazadas de "EPS anual".
-// Solo se reporta con 4 trimestres consecutivos y con estimado: una suma parcial es peor que no mostrar nada.
+// ── Forward EPS — ventana de 4 trimestres consecutivos que TERMINA en el último trimestre con estimado ──
+// Webull manda trimestres ya reportados (actual + est) y pocos futuros (solo est). Para cada trimestre de la ventana se usa
+// el resultado real si ya se reportó y el estimado si falta. Requiere al menos 1 trimestre aún no reportado (si no, no es "forward")
+// y los 4 trimestres consecutivos con dato: una suma parcial es peor que no mostrar nada.
 function buildForwardEps(forecast: ForecastEntry[]) {
-  const next4 = forecast
-    .filter((f) => f.actual == null && f.est != null && isQuarter(f.fiscal_period)) // sin resultado real todavía = a futuro
-    .sort((a, b) => quarterIndex(a.fiscal_year, a.fiscal_period) - quarterIndex(b.fiscal_year, b.fiscal_period))
-    .slice(0, 4);
+  const qs = forecast
+    .filter((f) => isQuarter(f.fiscal_period))
+    .sort((a, b) => quarterIndex(a.fiscal_year, a.fiscal_period) - quarterIndex(b.fiscal_year, b.fiscal_period));
 
-  if (next4.length !== 4) return null;
+  // último trimestre a futuro con estimado
+  let end = -1;
+  for (let i = qs.length - 1; i >= 0; i--) {
+    if (qs[i].actual == null && qs[i].est != null) { end = i; break; }
+  }
+  if (end < 3) return null; // no hay estimado a futuro o no caben 4 trimestres antes
+
+  const win = qs.slice(end - 3, end + 1);
   for (let i = 1; i < 4; i++) {
-    const prev = quarterIndex(next4[i - 1].fiscal_year, next4[i - 1].fiscal_period);
-    const cur = quarterIndex(next4[i].fiscal_year, next4[i].fiscal_period);
-    if (cur - prev !== 1) return null; // un trimestre sin estimado en medio
+    if (quarterIndex(win[i].fiscal_year, win[i].fiscal_period) - quarterIndex(win[i - 1].fiscal_year, win[i - 1].fiscal_period) !== 1) return null;
   }
 
-  const epsValues = next4.map((f) => num(f.est)).filter((v): v is number => v != null);
-  if (epsValues.length !== 4) return null;
+  const values = win.map((f) => (f.actual != null ? num(f.actual) : num(f.est)));
+  if (values.some((v) => v == null)) return null;
 
   return {
-    fiscalYear: next4[3].fiscal_year,
-    eps: epsValues.reduce((a, b) => a + b, 0),
+    fiscalYear: win[3].fiscal_year,
+    eps: (values as number[]).reduce((a, b) => a + b, 0),
     quartersCovered: 4,
+    quartersEstimated: win.filter((f) => f.actual == null).length,
   };
 }
 
