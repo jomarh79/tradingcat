@@ -102,3 +102,12 @@ describe('v0.99: el Motor aplica el filtro de calidad (PCP y PMP al abrir)', () 
     expect(r.decision).not.toBe('NO_COMPRAR');
   });
 });
+
+describe('v0.101: ventana de 5 años seguidos', () => {
+  it('un año que falta en la fuente no se salta: cuenta como dato faltante', () => {
+    const conHueco = reportado(anual(2025, 100, 40, 0), anual(2024, 90, 40, 0), anual(2022, 70, 40, 0), anual(2021, 60, 40, 0), anual(2020, 60, 40, 0));
+    const c = evaluarCalidadEmpresa({ perfil: perfil(50_000), finnhub_reportado: conHueco, fcf_ttm: 10, industria: 'Technology', ahora: AHORA });
+    expect(c.fcf_consistente.anios.map(a => a.fy)).toEqual(['fy2025', 'fy2024', 'fy2022', 'fy2021']);
+    expect(c.fcf_consistente.estado).toBe('sin_datos');   // 4 positivos + 1 año sin dato: no se puede confirmar ni negar
+  });
+});

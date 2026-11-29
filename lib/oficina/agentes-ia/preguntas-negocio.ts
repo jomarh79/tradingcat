@@ -36,7 +36,7 @@ export const PROMPT_NEGOCIO = `Eres un analista de negocio que responde DOS preg
 Recibes un objeto JSON con el perfil de la empresa (ticker, nombre, sector, país, notas del inversionista y, si existen, el margen operativo y el margen neto de los últimos 12 meses).
 1) como_gana_dinero: en EXACTAMENTE tres frases cortas y concretas explica de dónde sale el dinero: quién paga, por qué paga, cada cuánto paga (suscripción, compra única, recurrente...) y qué margen queda. Si no puedes explicarlo con claridad en tres frases (porque no conoces el negocio o es poco claro), pon puede_explicarlo en false y frases vacía.
 2) ventaja_competitiva: ¿tiene una ventaja competitiva REAL y duradera (efectos de red, costos de cambio, escala, marca, patentes, activos difíciles de copiar...)? existe: «si», «no» o «dudosa». Si es «si», en cual escribe en una frase cuál es; si es «no» o «dudosa», cual puede explicar por qué o ir null. Sé crítico: una buena empresa no siempre tiene ventaja real.
-Reglas: usa solo tu conocimiento general del negocio y las notas recibidas; no inventes cifras. Si mencionas un margen, usa EXACTAMENTE los que vienen en el perfil. No hagas recomendaciones de compra ni venta. Responde en español. Responde solo con el objeto JSON pedido.`;
+Reglas: usa solo tu conocimiento general del negocio y las notas recibidas; no inventes cifras. Si mencionas un margen, usa EXACTAMENTE los que vienen en el perfil (si es negativo dilo con palabras, por ejemplo «margen operativo ligeramente negativo»). No escribas ninguna otra cifra, porcentaje ni monto. No hagas recomendaciones de compra ni venta. Responde en español. Responde solo con el objeto JSON pedido.`;
 
 export type EstadoRespuesta = 'cumple' | 'advertencia' | 'sin_datos';
 export interface RespuestasNegocio {
@@ -69,11 +69,11 @@ export function validarRespuestasNegocio(json: unknown, perfil: PerfilNegocio): 
   if (vo['existe'] === 'si' && !esTexto(vo['cual'])) e.push('si existe es «si», cual debe explicar cuál es');
   // cifras: solo los márgenes del perfil (en 0 o 1 decimal) y números de una sola cifra
   const permitidos = new Set<string>();
-  for (const m of [perfil.margen_operativo_pct, perfil.margen_neto_pct]) if (m !== null) for (const d of [0, 1]) permitidos.add(m.toFixed(d));
+  for (const m of [perfil.margen_operativo_pct, perfil.margen_neto_pct]) if (m !== null) for (const d of [0, 1]) permitidos.add(Math.abs(m).toFixed(d));   // sin signo: «-0.5%» se escribe como «0.5%» o «margen negativo de 0.5%»
   const textos = [...frases, typeof vo['cual'] === 'string' ? (vo['cual'] as string) : ''];
   for (const t of textos) for (const n of t.match(NUMERO_RE) ?? []) {
     const norm = n.replace(',', '.');
-    if (/^\d$/.test(norm) || permitidos.has(norm)) continue;
+    if (/^\d$/.test(norm) || permitidos.has(norm) || /^(19|20)\d{2}$/.test(norm)) continue;   // una cifra, un margen del perfil o un año (fundación, etc.)
     e.push(`la cifra «${n}» no viene en los datos recibidos; no inventes cifras (solo puedes usar los márgenes del perfil)`);
   }
   if (e.length > 0) return { ok: false, errores: e };

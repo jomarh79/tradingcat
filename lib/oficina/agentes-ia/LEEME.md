@@ -704,3 +704,8 @@ Decisión de Jaime (28-nov): en PCP y PMP solo se compran empresas grandes y meg
 - `agentes-ia/preguntas-negocio.ts`: llamada de IA aparte (no pasa por el Fundamental) para PCP y PMP en posiciones nuevas o abiertas (no recompras). Recibe nombre, sector, país, tus Notas de la watchlist y los márgenes TTM calculados por código. Responde (1) cómo gana dinero en EXACTAMENTE 3 frases y (2) ventaja competitiva (sí/no/dudosa y cuál). Código valida: 3 frases, cifras solo las de los márgenes recibidos, «sí» exige explicar cuál; 1 reintento. Solo advierte: nunca bloquea. Si la IA falla queda «sin datos» con aviso. La respuesta se marca «no verificada» (conocimiento general del modelo).
 - Se pide al FINAL de la corrida (después de los analistas y el Director) para no llamar a ningún modelo si algo falló antes. Se guarda en `referencias.preguntas_negocio`; /oficina la muestra en «Preguntas clave».
 - Corrección: `/api/fundamentals` de TradingCat es de Finnhub (peTTM), no de Webull. El P/E «W» de la comparación ahora se calcula con el EPS TTM de Webull (precio / EPS, solo si reporta en USD); el P/E de Finnhub queda como respaldo («F»).
+
+## v0.101 — Ajustes tras la primera corrida de MDB
+
+- Preguntas 1 y 2: la validación comparaba los márgenes con signo, y un margen de −0.52% rechazaba «0.5». Ahora compara sin signo y admite años (1900–2099); el prompt pide decir los márgenes negativos con palabras.
+- Flujo de caja libre (pregunta 3): ventana de 5 años fiscales SEGUIDOS desde el más reciente. Si a la fuente le falta un año (MDB no trajo 2023), ese año cuenta como dato faltante y no se salta.

@@ -97,7 +97,9 @@ export function evaluarCalidadEmpresa(e: EntradaCalidad): CalidadEmpresa {
     } else avisos.push(`flujo de caja anual no legible: ${r.errores[0] ?? 'error'}`);
   }
   fcf.sort((a, b) => b.fy.localeCompare(a.fy));
-  const ultimos = fcf.slice(0, ANIOS_FCF);
+  // Ventana de 5 años fiscales seguidos desde el más reciente: un año que falte en la fuente cuenta como dato que falta, no se salta (así no se mezclan años lejanos)
+  const ultimoFy = fcf.length > 0 ? Number((fcf[0] as { fy: string }).fy.slice(2)) : null;
+  const ultimos = ultimoFy === null ? [] : fcf.filter(x => Number(x.fy.slice(2)) > ultimoFy - ANIOS_FCF);
   const positivos = ultimos.filter(x => x.valor > 0).length;
   const ttm = e.fcf_ttm ?? null;
   let fcf_regla: ReglaCalidad;

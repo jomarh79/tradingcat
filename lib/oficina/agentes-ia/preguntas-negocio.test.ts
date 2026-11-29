@@ -40,3 +40,11 @@ describe('v0.100: preguntas 1 y 2 (IA)', () => {
     expect((await responderPreguntasNegocio(falsa({ x: 1 }), 'm', perfil)).ventaja_competitiva.estado).toBe('sin_datos');
   });
 });
+
+describe('v0.101: margen negativo y años', () => {
+  it('un margen negativo del perfil puede escribirse sin signo; un año es válido', () => {
+    const p = { ...perfil, margen_operativo_pct: -0.5, margen_neto_pct: 2.1 };
+    const b = { ...buena, como_gana_dinero: { puede_explicarlo: true, frases: ['Cobra por uso de su base de datos.', 'Fundada en 2007, sus clientes pagan por no gestionarla.', 'Cobra cada mes y su margen operativo es de 0.5% negativo.'] } };
+    expect(validarRespuestasNegocio(b, p).ok).toBe(true);
+  });
+});
