@@ -1,0 +1,139 @@
+// v0.99 (decisión de Jaime, 28-nov): filtro de calidad para PCP y PMP. Solo se compran empresas mega y grandes; las medianas llevan advertencia; las pequeñas,
+// micro y nano NO se compran. Historial mínimo de 5 años en bolsa. Y el informe abre con cuatro preguntas: (1) cómo gana dinero, (2) ventaja competitiva,
+// (3) flujo de caja libre consistente (si no, NO se compra), (4) ¿su crecimiento se financia solo? Aquí vive la parte determinista (tamaño, historial, 3 y 4).
+// Código puro: sin red ni IA. Lo que no se pueda leer queda «sin datos»; nunca se rellena.
+import { itemsDesdeFinnhub } from '../agentes-ia/datos-finnhub';
+import { esIndustriaFinanciera } from './salud-financiera';
+
+export type Tamano = 'mega' | 'grande' | 'mediana' | 'pequena' | 'micro' | 'nano' | 'sin_datos';
+/** Umbrales de capitalización en millones de USD (editables): mega ≥ 200 mil M, grande ≥ 10 mil M, mediana ≥ 2 mil M, pequeña ≥ 300 M, micro ≥ 50 M, nano < 50 M. */
+export const UMBRALES_TAMANO_MILLONES = { mega: 200_000, grande: 10_000, mediana: 2_000, pequena: 300, micro: 50 } as const;
+export const HISTORIAL_MINIMO_ANIOS = 5;
+export const ANIOS_FCF = 5;
+export const ANIOS_FCF_POSITIVOS_MIN = 4;
+const ANIOS_AUTOFINANCIADO = 3;
+
+export function clasificarTamano(capMillones: number | null): Tamano {
+  if (capMillones === null || !Number.isFinite(capMillones) || capMillones <= 0) return 'sin_datos';
+  const u = UMBRALES_TAMANO_MILLONES;
+  return capMillones >= u.mega ? 'mega' : capMillones >= u.grande ? 'grande' : capMillones >= u.mediana ? 'mediana' : capMillones >= u.pequena ? 'pequena' : capMillones >= u.micro ? 'micro' : 'nano';
+}
+const NOMBRE_TAMANO: Record<Tamano, string> = { mega: 'mega', grande: 'grande', mediana: 'mediana', pequena: 'pequeña', micro: 'micro', nano: 'nano', sin_datos: 'sin datos' };
+
+export type EstadoRegla = 'cumple' | 'advertencia' | 'incumple' | 'sin_datos' | 'no_aplica';
+export interface ReglaCalidad { estado: EstadoRegla; texto: string }
+export interface CalidadEmpresa {
+  tamano: Tamano;
+  capitalizacion_millones: number | null;
+  tamano_regla: ReglaCalidad;
+  historial_anios: number | null;
+  historial_regla: ReglaCalidad;
+  /** Pregunta 3. */
+  fcf_consistente: ReglaCalidad & { anios: { fy: string; valor: number }[]; positivos: number; ttm: number | null };
+  /** Pregunta 4. */
+  autofinanciado: ReglaCalidad;
+  avisos: string[];
+}
+
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const objeto = (v: unknown): Record<string, unknown> | null => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
+
+/** Años desde una fecha (YYYY-MM-DD) hasta `ahora`; null si no se puede leer. */
+export function aniosDesde(fecha: unknown, ahora: string): number | null {
+  if (typeof fecha !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(fecha)) return null;
+  const a = Date.parse(fecha.slice(0, 10)); const b = Date.parse(ahora);
+  if (!Number.isFinite(a) || !Number.isFinite(b) || b < a) return null;
+  return (b - a) / (365.25 * 24 * 3600 * 1000);
+}
+
+interface EntradaCalidad {
+  /** profile2 de Finnhub: marketCapitalization (millones de USD) e ipo (fecha). */
+  perfil: unknown;
+  finnhub_reportado?: unknown;
+  /** TTM del flujo de caja libre (la medida de salud financiera ya leída). */
+  fcf_ttm?: number | null;
+  industria?: string | null;
+  /** Respaldo del historial: años que abarcan las velas diarias (si el perfil no trae la fecha de salida a bolsa). */
+  historial_velas_anios?: number | null;
+  ahora: string;
+}
+
+export function evaluarCalidadEmpresa(e: EntradaCalidad): CalidadEmpresa {
+  const avisos: string[] = [];
+  const p = objeto(e.perfil);
+  const financiera = esIndustriaFinanciera(e.industria ?? null);
+
+  // Tamaño
+  const cap = p === null ? null : num(p['marketCapitalization']);
+  const tamano = clasificarTamano(cap);
+  const tamano_regla: ReglaCalidad = tamano === 'sin_datos'
+    ? { estado: 'sin_datos', texto: 'No se pudo leer la capitalización de mercado.' }
+    : tamano === 'mega' || tamano === 'grande' ? { estado: 'cumple', texto: `Empresa ${NOMBRE_TAMANO[tamano]} (≈ ${Math.round(cap as number).toLocaleString('en-US')} M USD).` }
+      : tamano === 'mediana' ? { estado: 'advertencia', texto: `Empresa mediana (≈ ${Math.round(cap as number).toLocaleString('en-US')} M USD): se permite, con advertencia.` }
+        : { estado: 'incumple', texto: `Empresa ${NOMBRE_TAMANO[tamano]} (≈ ${Math.round(cap as number).toLocaleString('en-US')} M USD): PCP y PMP solo compran empresas grandes o mega.` };
+
+  // Historial en bolsa: fecha de salida a bolsa (profile2.ipo); si falta, los años de velas diarias
+  const deIpo = p === null ? null : aniosDesde(p['ipo'], e.ahora);
+  const historial = deIpo ?? num(e.historial_velas_anios ?? null);
+  const historial_regla: ReglaCalidad = historial === null
+    ? { estado: 'sin_datos', texto: 'No se pudo leer cuánto tiempo lleva en bolsa.' }
+    : historial >= HISTORIAL_MINIMO_ANIOS ? { estado: 'cumple', texto: `Historial en bolsa de ${historial.toFixed(1)} años (mínimo ${HISTORIAL_MINIMO_ANIOS}).` }
+      : { estado: 'incumple', texto: `Solo ${historial.toFixed(1)} años en bolsa; se exigen al menos ${HISTORIAL_MINIMO_ANIOS}.` };
+
+  // Flujo de caja libre por año fiscal (operativo − pagos de propiedad, planta y equipo) de los estados anuales de Finnhub
+  const fcf: { fy: string; valor: number }[] = [];
+  const operativo: Record<string, number> = {}; const financiamiento: Record<string, number> = {};
+  if (e.finnhub_reportado !== undefined && e.finnhub_reportado !== null) {
+    const r = itemsDesdeFinnhub({ reportado: e.finnhub_reportado }, { generado_en: e.ahora, anios: 10 });
+    if (r.ok) {
+      for (const i of r.items) {
+        const m = /^(flujo_caja_libre|flujo_operativo|flujo_financiamiento)_(fy\d{4})$/.exec(i.id);
+        const v = num(i.valor);
+        if (m === null || v === null) continue;
+        if (m[1] === 'flujo_caja_libre') fcf.push({ fy: m[2] as string, valor: v });
+        else if (m[1] === 'flujo_operativo') operativo[m[2] as string] = v;
+        else financiamiento[m[2] as string] = v;
+      }
+    } else avisos.push(`flujo de caja anual no legible: ${r.errores[0] ?? 'error'}`);
+  }
+  fcf.sort((a, b) => b.fy.localeCompare(a.fy));
+  const ultimos = fcf.slice(0, ANIOS_FCF);
+  const positivos = ultimos.filter(x => x.valor > 0).length;
+  const ttm = e.fcf_ttm ?? null;
+  let fcf_regla: ReglaCalidad;
+  if (financiera) fcf_regla = { estado: 'no_aplica', texto: `Empresa financiera (${e.industria ?? ''}): el flujo de caja libre no es significativo; no se evalúa.` };
+  else {
+    const faltan = ANIOS_FCF - ultimos.length;
+    const maxPosibles = positivos + faltan;
+    if (ttm !== null && ttm <= 0) fcf_regla = { estado: 'incumple', texto: `El flujo de caja libre de los últimos 12 meses no es positivo: no hay compra.` };
+    else if (maxPosibles < ANIOS_FCF_POSITIVOS_MIN) fcf_regla = { estado: 'incumple', texto: `Flujo de caja libre positivo en ${positivos} de ${ultimos.length} años leídos; se exigen ${ANIOS_FCF_POSITIVOS_MIN} de ${ANIOS_FCF}: no hay compra.` };
+    else if (faltan > 0 || ttm === null) {
+      fcf_regla = { estado: 'sin_datos', texto: `No hay datos suficientes para confirmar el flujo de caja libre (${ultimos.length} de ${ANIOS_FCF} años${ttm === null ? ', sin TTM' : ''}).` };
+    } else fcf_regla = { estado: 'cumple', texto: `Flujo de caja libre positivo en ${positivos} de los últimos ${ANIOS_FCF} años y en los últimos 12 meses.` };
+  }
+
+  // Pregunta 4: ¿crece con su propio efectivo? Últimos 3 años: el flujo operativo cubre las inversiones (FCF ≥ 0) y el financiamiento neto no es una entrada de dinero recurrente.
+  let auto: ReglaCalidad;
+  if (financiera) auto = { estado: 'no_aplica', texto: 'Empresa financiera: no se evalúa con flujo de caja.' };
+  else {
+    const anios = ultimos.slice(0, ANIOS_AUTOFINANCIADO).map(x => x.fy);
+    const conFin = anios.filter(fy => financiamiento[fy] !== undefined);
+    if (anios.length < ANIOS_AUTOFINANCIADO || conFin.length < ANIOS_AUTOFINANCIADO) auto = { estado: 'sin_datos', texto: 'No hay 3 años de flujo operativo y de financiamiento para responderlo.' };
+    else {
+      const sinCubrir = ultimos.slice(0, ANIOS_AUTOFINANCIADO).filter(x => x.valor < 0).length;
+      const levantando = conFin.filter(fy => (financiamiento[fy] as number) > 0).length;
+      auto = sinCubrir === 0 && levantando <= 1
+        ? { estado: 'cumple', texto: `En los últimos ${ANIOS_AUTOFINANCIADO} años su operación cubre sus inversiones y no depende de capital externo de forma recurrente.` }
+        : { estado: 'advertencia', texto: `En los últimos ${ANIOS_AUTOFINANCIADO} años: ${sinCubrir} con flujo de caja libre negativo y ${levantando} con entrada neta de dinero por financiamiento (deuda o acciones). Su crecimiento puede depender de financiamiento externo.` };
+    }
+  }
+
+  return { tamano, capitalizacion_millones: cap, tamano_regla, historial_anios: historial, historial_regla, fcf_consistente: { ...fcf_regla, anios: ultimos, positivos, ttm }, autofinanciado: auto, avisos };
+}
+
+/** ¿Algo de la calidad impide comprar? Lo usa el Motor: tamaño, historial y flujo de caja libre. Las advertencias no bloquean. */
+export function bloqueosCalidad(c: CalidadEmpresa): { incumple: string[]; sin_datos: string[] } {
+  const reglas: [string, ReglaCalidad][] = [['tamaño', c.tamano_regla], ['historial', c.historial_regla], ['flujo de caja libre consistente', c.fcf_consistente]];
+  return { incumple: reglas.filter(([, r]) => r.estado === 'incumple').map(([n, r]) => `${n}: ${r.texto}`), // El flujo de caja libre sin datos NO bloquea (igual que la salud financiera desde v0.82: queda como aviso); tamaño e historial sin datos sí impiden confirmar.
+    sin_datos: reglas.filter(([n, r]) => n !== 'flujo de caja libre consistente' && r.estado === 'sin_datos').map(([n]) => n) };
+}

@@ -102,6 +102,26 @@ export function riesgoPaisDe(ref: Record<string, unknown>): RiesgoPaisDetalle | 
   const x = ref['riesgo_pais'];
   return esObj(x) ? { codigo: txt(x['codigo']), nombre: txt(x['nombre']), nivel: txt(x['nivel']), motivo: txt(x['motivo']) } : null;
 }
+/** v0.99: filtro de calidad guardado en referencias.calidad_empresa (tamaño, historial, flujo de caja libre consistente, crecimiento autofinanciado). Solo lectura. */
+export interface ReglaCalidadDetalle { estado: string | null; texto: string | null }
+export interface CalidadEmpresaDetalle {
+  tamano: string | null; capitalizacion_millones: number | null; historial_anios: number | null;
+  tamano_regla: ReglaCalidadDetalle; historial_regla: ReglaCalidadDetalle; fcf_consistente: ReglaCalidadDetalle & { anios: { fy: string; valor: number }[]; positivos: number | null; ttm: number | null }; autofinanciado: ReglaCalidadDetalle;
+  avisos: string[];
+}
+export function calidadEmpresaDe(ref: Record<string, unknown>): CalidadEmpresaDetalle | null {
+  const x = ref['calidad_empresa'];
+  if (!esObj(x)) return null;
+  const regla = (v: unknown): ReglaCalidadDetalle => esObj(v) ? { estado: txt(v['estado']), texto: txt(v['texto']) } : { estado: null, texto: null };
+  const f = esObj(x['fcf_consistente']) ? x['fcf_consistente'] : {};
+  const n = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  return {
+    tamano: txt(x['tamano']), capitalizacion_millones: n(x['capitalizacion_millones']), historial_anios: n(x['historial_anios']),
+    tamano_regla: regla(x['tamano_regla']), historial_regla: regla(x['historial_regla']),
+    fcf_consistente: { ...regla(f), anios: arr(f['anios']).filter(esObj).map(a => ({ fy: txt(a['fy']) ?? '', valor: n(a['valor']) ?? 0 })), positivos: n(f['positivos']), ttm: n(f['ttm']) },
+    autofinanciado: regla(x['autofinanciado']), avisos: arr(x['avisos']).map(textoCorto),
+  };
+}
 export interface FichaPropuestaDetalle {
   propuesta: Array<{ apartado: string; texto: string; fuente: string }>;
   no_propuestos: string[];
@@ -127,6 +147,8 @@ export interface CorridaDetalle {
   riesgo_pais: RiesgoPaisDetalle | null;
   entrada_pcp: EntradaPcp | null;
   salud_financiera: SaludFinancieraDetalle | null;
+  /** v0.99: filtro de calidad de la empresa (PCP y PMP); null si la corrida no lo trae. */
+  calidad_empresa: CalidadEmpresaDetalle | null;
   dividendo_pmp: DividendoPmpDetalle | null;
   /** Borrador de la ficha de PMP-09 calculado por la corrida (no está aprobado); null si la corrida no lo trae. */
   ficha_propuesta: FichaPropuestaDetalle | null;
@@ -386,6 +408,7 @@ export async function detalleCorrida(cliente: ClienteLectura, corrida_id: unknow
       riesgo_pais: riesgoPaisDe(ref),
       entrada_pcp: entradaPcpDe(ref),
       salud_financiera: saludFinancieraDe(ref),
+      calidad_empresa: calidadEmpresaDe(ref),
       dividendo_pmp: dividendoPmpDe(ref),
       ficha_propuesta: fichaPropuestaDe(ref),
       valuacion: valuacionDe(ref),

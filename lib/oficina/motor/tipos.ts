@@ -139,6 +139,8 @@ export interface EntradaMotor {
   salud_financiera?: { resumen: 'solida' | 'aceptable' | 'mixta' | 'debil' | 'incompleta' | 'sin_datos'; texto: string };
   /** v0.73: solo PMP + nueva_posicion. Dividendo: PMP exige que pague; si paga, su rendimiento debe estar del lado verde (≥ promedio de 5 años). */
   dividendo?: { estado: 'paga_verde' | 'paga_rojo' | 'no_paga' | 'sin_datos'; texto: string };
+  /** v0.99: PCP y PMP + nueva_posicion. Filtro de calidad: tamaño (solo mega/grande; mediana = advertencia), historial ≥ 5 años y flujo de caja libre consistente. */
+  calidad?: { incumple: string[]; sin_datos: string[]; advertencias: string[] };
   salida?: ContextoSalida;
   aporte?: ContextoAporte;
   revision_etf?: ContextoRevisionETF;

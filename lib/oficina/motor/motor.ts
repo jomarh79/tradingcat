@@ -203,6 +203,26 @@ function decidirEntrada(e: EntradaMotor, recompra: boolean): Resolucion {
     };
   }
 
+  // Nivel 5a (v0.99, PCP y PMP al abrir): calidad de la empresa. Pequeñas/micro/nano, menos de 5 años en bolsa y flujo de caja libre no consistente = no se compra.
+  // Tamaño o historial sin dato = no evaluable (no se supone). Las advertencias (mediana, crecimiento no autofinanciado) no bloquean.
+  if ((e.portafolio_codigo === 'PCP' || e.portafolio_codigo === 'PMP') && !recompra && e.calidad !== undefined) {
+    const q = e.calidad;
+    if (q.incumple.length > 0) {
+      return {
+        decision: negativa, nivel: 'fundamentales', motivo_codigo: 'calidad_empresa',
+        detalle: `La empresa no pasa el filtro de calidad de ${e.portafolio_codigo}: ${q.incumple.join(' | ')}`,
+        motivos: [...motivos, ...q.incumple.map(d => ({ nivel: 'fundamentales' as const, codigo: 'CALIDAD_EMPRESA', resultado: 'incumple' as const, detalle: d }))],
+      };
+    }
+    if (q.sin_datos.length > 0) {
+      return {
+        decision: 'NO_EVALUABLE', nivel: 'datos', detalle: `No se puede comprobar el filtro de calidad (${q.sin_datos.join(', ')}) de ${e.portafolio_codigo}`,
+        motivos: [...motivos, { nivel: 'fundamentales', codigo: 'CALIDAD_EMPRESA', resultado: 'no_evaluable', detalle: `Sin datos de: ${q.sin_datos.join(', ')}` }],
+      };
+    }
+    motivos.push({ nivel: 'fundamentales', codigo: 'CALIDAD_EMPRESA', resultado: 'cumple', detalle: q.advertencias.length > 0 ? `Pasa el filtro con advertencias: ${q.advertencias.join(' | ')}` : 'Tamaño, historial y flujo de caja libre cumplen' });
+  }
+
   // Nivel 5b (v0.72, solo PMP al abrir): ganancias y flujo de caja libre positivos son obligatorios. «aceptable» (TTM y último año no coinciden en alguna medida) pasa. Sin datos o incompleta = no evaluable (no se supone).
   if (e.portafolio_codigo === 'PMP' && !recompra && e.salud_financiera !== undefined) {
     const sf = e.salud_financiera;

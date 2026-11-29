@@ -687,3 +687,14 @@ Finnhub/Webull dan el país de domicilio legal (PDD sale como Irlanda, MELI como
 ## v0.98 — Forward P/E sin mezclar monedas
 
 Con el `forwardEps` nuevo de Webull (ventana de 4 trimestres, ver `route.ts`), el Forward P/E se calcula como P/E de Webull × (EPS TTM / EPS forward), independiente de la moneda. Si no hay P/E, solo se usa precio/EPS cuando el estado financiero está en USD (PDD reporta en CNY: antes salía 2.76x, falso).
+
+## v0.99 — Filtro de calidad (PCP y PMP) y preguntas clave
+
+Decisión de Jaime (28-nov): en PCP y PMP solo se compran empresas grandes y mega.
+- **Tamaño** (`conexion/calidad-empresa.ts`, capitalización de Finnhub `profile2` en millones de USD; umbrales editables en `UMBRALES_TAMANO_MILLONES`): mega ≥ 200 mil M, grande ≥ 10 mil M → cumple; mediana ≥ 2 mil M → advertencia; pequeña/micro/nano → NO_COMPRAR.
+- **Historial** ≥ 5 años en bolsa (`profile2.ipo`; si falta, los años de velas diarias). Menos → NO_COMPRAR.
+- **Pregunta 3, flujo de caja libre consistente:** positivo en 4 de los últimos 5 años fiscales y en los últimos 12 meses; si no → NO_COMPRAR. Con menos de 5 años de datos solo incumple si ya es imposible llegar a 4; si no hay datos suficientes queda como aviso (no bloquea, igual que la salud financiera). Financieras: no aplica.
+- **Pregunta 4, crecimiento autofinanciado:** en los últimos 3 años su flujo de caja libre es ≥ 0 y el financiamiento neto positivo (deuda o acciones) no se repite más de 1 vez. Si no, advertencia.
+- Tamaño o historial sin dato = NO_EVALUABLE (no se supone). Solo rige para posiciones nuevas, no para recompras.
+- El Motor lo aplica como Nivel 5a (`CALIDAD_EMPRESA`). /oficina muestra el bloque «Preguntas clave» al inicio del detalle.
+- Pendiente: preguntas 1 (cómo gana dinero) y 2 (ventaja competitiva) respondidas por la IA.

@@ -61,6 +61,22 @@ function saludParaMotor(x: unknown): { salud_financiera: NonNullable<EntradaMoto
   return { salud_financiera: { resumen, texto: typeof o['texto'] === 'string' ? o['texto'] : 'No se pudieron leer los estados financieros.' } };
 }
 
+/** v0.99: filtro de calidad (tamaño, historial, flujo de caja libre) para el Motor de PCP y PMP. Sin el dato (la lectura falló) no se supone que cumple: tamaño e historial «sin dato». */
+function calidadParaMotor(x: unknown): { calidad: NonNullable<EntradaMotor['calidad']> } {
+  const o = typeof x === 'object' && x !== null ? (x as Record<string, unknown>) : null;
+  if (o === null) return { calidad: { incumple: [], sin_datos: ['tamaño', 'historial'], advertencias: [] } };
+  const regla = (k: string): { estado: string; texto: string } => {
+    const r = o[k];
+    return typeof r === 'object' && r !== null && typeof (r as Record<string, unknown>)['estado'] === 'string' ? { estado: String((r as Record<string, unknown>)['estado']), texto: String((r as Record<string, unknown>)['texto'] ?? '') } : { estado: 'sin_datos', texto: '' };
+  };
+  const reglas: [string, { estado: string; texto: string }][] = [['tamaño', regla('tamano_regla')], ['historial', regla('historial_regla')], ['flujo de caja libre consistente', regla('fcf_consistente')]];
+  return { calidad: {
+    incumple: reglas.filter(([, r]) => r.estado === 'incumple').map(([n, r]) => `${n}: ${r.texto}`),
+    sin_datos: reglas.filter(([n, r]) => n !== 'flujo de caja libre consistente' && r.estado === 'sin_datos').map(([n]) => n),
+    advertencias: [...(regla('tamano_regla').estado === 'advertencia' ? [regla('tamano_regla').texto] : []), ...(regla('autofinanciado').estado === 'advertencia' ? [regla('autofinanciado').texto] : [])],
+  } };
+}
+
 /** v0.73: dividendo de PMP para el Motor. Sin el dato queda «sin_datos»: no se supone que paga ni que está barata. */
 function dividendoParaMotor(x: unknown): { dividendo: NonNullable<EntradaMotor['dividendo']> } {
   const o = typeof x === 'object' && x !== null ? (x as Record<string, unknown>) : {};
@@ -210,6 +226,8 @@ export interface DatosCongelados {
   salud_financiera?: unknown;
   /** v0.73: dividendo de PMP (paga / lado verde o rojo contra el promedio de 5 años). Lo usa el Motor solo en PMP + nueva_posicion. */
   dividendo_pmp?: unknown;
+  /** v0.99: filtro de calidad de la empresa (PCP y PMP). */
+  calidad_empresa?: unknown;
   /** v0.60: rol que el expediente tiene registrado (columna rol_posicion); la ficha lo usa cuando la watchlist no declara rol. */
   rol_expediente?: string | null;
   /** v0.35: avisos de la capa de datos (por ejemplo watchlist) que quedan en `referencias.avisos`. */
@@ -631,6 +649,8 @@ export async function ejecutarCorrida(
     ...(m.tesis_estado !== undefined ? { tesis_estado: m.tesis_estado } : {}),
     ...(portafolio === 'PMP' && tipo === 'recompra' && datos.limite_posicion !== undefined ? { limite_posicion: datos.limite_posicion } : {}),
     ...(momento !== undefined ? { momento } : {}),
+    // v0.99: el filtro solo rige si quien llama aporta `calidad_empresa` (analisis-guardado siempre lo aporta; si la lectura falla llega con «sin datos», que no compra)
+    ...((portafolio === 'PCP' || portafolio === 'PMP') && tipo === 'nueva_posicion' && datos.calidad_empresa !== undefined ? calidadParaMotor(datos.calidad_empresa) : {}),
     ...(portafolio === 'PMP' && tipo === 'nueva_posicion' ? saludParaMotor(datos.salud_financiera) : {}),
     ...(portafolio === 'PMP' && tipo === 'nueva_posicion' ? dividendoParaMotor(datos.dividendo_pmp) : {}),
     ...(salida !== undefined ? { salida } : {}),
@@ -669,6 +689,7 @@ export async function ejecutarCorrida(
         };
       })() } : {}),
     ...((portafolio === 'PCP' || portafolio === 'PMP') && typeof datos.salud_financiera === 'object' && datos.salud_financiera !== null ? { salud_financiera: datos.salud_financiera } : {}),
+    ...((portafolio === 'PCP' || portafolio === 'PMP') && typeof datos.calidad_empresa === 'object' && datos.calidad_empresa !== null ? { calidad_empresa: datos.calidad_empresa } : {}),
     // v0.63: el cálculo de valuación por código (P/E, EPS, precio objetivo, ganancia anualizada) queda en la corrida para poder verlo y cotejarlo en /oficina
     ...(typeof datos.valuacion_modelo === 'object' && datos.valuacion_modelo !== null ? { valuacion_modelo: datos.valuacion_modelo } : {}),
     // v0.36: borrador de la ficha de PMP-09 (no cuenta hasta que el usuario lo apruebe); se arma solo con velas y watchlist ya leídas

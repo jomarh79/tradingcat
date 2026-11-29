@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest';
+import { aniosDesde, bloqueosCalidad, clasificarTamano, evaluarCalidadEmpresa } from './calidad-empresa';
+import { decidir } from '../motor';
+import type { EntradaMotor } from '../motor';
+
+const AHORA = '2026-11-28T12:00:00.000Z';
+const cf = (concepto: string, value: number) => ({ concept: concepto, unit: 'usd', value });
+const anual = (year: number, operativo: number, capex: number, financiamiento: number) => ({
+  year, quarter: 0, form: '10-K', endDate: `${year}-12-31 00:00:00`, filedDate: `${year + 1}-02-15 00:00:00`,
+  report: { bs: [], cf: [cf('us-gaap_NetCashProvidedByUsedInOperatingActivities', operativo), cf('us-gaap_PaymentsToAcquirePropertyPlantAndEquipment', capex), cf('us-gaap_NetCashProvidedByUsedInFinancingActivities', financiamiento)] },
+});
+const reportado = (...a: ReturnType<typeof anual>[]) => ({ data: a });
+const perfil = (cap: number, ipo = '2010-01-01') => ({ marketCapitalization: cap, ipo });
+const cincoBuenos = reportado(anual(2025, 100, 40, -20), anual(2024, 90, 40, -20), anual(2023, 80, 40, -10), anual(2022, 70, 40, -10), anual(2021, 60, 40, -10));
+
+describe('v0.99: tamaño', () => {
+  it('umbrales en millones de USD', () => {
+    expect(clasificarTamano(250_000)).toBe('mega');
+    expect(clasificarTamano(10_000)).toBe('grande');
+    expect(clasificarTamano(9_999)).toBe('mediana');
+    expect(clasificarTamano(2_000)).toBe('mediana');
+    expect(clasificarTamano(1_999)).toBe('pequena');
+    expect(clasificarTamano(299)).toBe('micro');
+    expect(clasificarTamano(49)).toBe('nano');
+    expect(clasificarTamano(null)).toBe('sin_datos');
+  });
+});
+
+describe('v0.99: filtro de calidad', () => {
+  const eval1 = (x: Partial<Parameters<typeof evaluarCalidadEmpresa>[0]>) => evaluarCalidadEmpresa({ perfil: perfil(50_000), finnhub_reportado: cincoBuenos, fcf_ttm: 10, industria: 'Technology', ahora: AHORA, ...x });
+  it('empresa grande, vieja, con FCF positivo 5 de 5: todo cumple', () => {
+    const c = eval1({});
+    expect(c.tamano_regla.estado).toBe('cumple');
+    expect(c.historial_regla.estado).toBe('cumple');
+    expect(c.fcf_consistente).toMatchObject({ estado: 'cumple', positivos: 5 });
+    expect(c.autofinanciado.estado).toBe('cumple');
+    expect(bloqueosCalidad(c)).toEqual({ incumple: [], sin_datos: [] });
+  });
+  it('mediana = advertencia (no bloquea); pequeña = incumple', () => {
+    expect(eval1({ perfil: perfil(5_000) }).tamano_regla.estado).toBe('advertencia');
+    expect(bloqueosCalidad(eval1({ perfil: perfil(5_000) })).incumple).toEqual([]);
+    expect(bloqueosCalidad(eval1({ perfil: perfil(800) })).incumple[0]).toContain('tamaño');
+  });
+  it('menos de 5 años en bolsa incumple; sin fecha usa las velas; sin ninguno = sin datos', () => {
+    expect(eval1({ perfil: perfil(50_000, '2023-06-01') }).historial_regla.estado).toBe('incumple');
+    expect(eval1({ perfil: { marketCapitalization: 50_000 }, historial_velas_anios: 7 }).historial_regla.estado).toBe('cumple');
+    const sd = eval1({ perfil: { marketCapitalization: 50_000 } });
+    expect(sd.historial_regla.estado).toBe('sin_datos');
+    expect(bloqueosCalidad(sd).sin_datos).toEqual(['historial']);
+  });
+  it('FCF: 4 de 5 años positivos y TTM positivo cumple; 3 de 5 incumple; TTM negativo incumple', () => {
+    const cuatro = reportado(anual(2025, 100, 40, 0), anual(2024, 90, 40, 0), anual(2023, 10, 40, 0), anual(2022, 70, 40, 0), anual(2021, 60, 40, 0));
+    expect(eval1({ finnhub_reportado: cuatro }).fcf_consistente).toMatchObject({ estado: 'cumple', positivos: 4 });
+    const tres = reportado(anual(2025, 100, 40, 0), anual(2024, 10, 40, 0), anual(2023, 10, 40, 0), anual(2022, 70, 40, 0), anual(2021, 60, 40, 0));
+    expect(eval1({ finnhub_reportado: tres }).fcf_consistente.estado).toBe('incumple');
+    expect(eval1({ fcf_ttm: -5 }).fcf_consistente.estado).toBe('incumple');
+  });
+  it('con menos de 5 años de datos: no se supone; solo incumple si ya es imposible llegar a 4', () => {
+    const dos = reportado(anual(2025, 100, 40, 0), anual(2024, 90, 40, 0));
+    expect(eval1({ finnhub_reportado: dos }).fcf_consistente.estado).toBe('sin_datos');
+    const malos = reportado(anual(2025, 10, 40, 0), anual(2024, 10, 40, 0));
+    expect(eval1({ finnhub_reportado: malos }).fcf_consistente.estado).toBe('incumple');
+    // FCF sin datos NO bloquea
+    expect(bloqueosCalidad(eval1({ finnhub_reportado: dos })).sin_datos).toEqual([]);
+  });
+  it('financiera: el flujo de caja no aplica', () => {
+    expect(eval1({ industria: 'Banking', fcf_ttm: -9 }).fcf_consistente.estado).toBe('no_aplica');
+  });
+  it('crecimiento financiado con deuda/acciones = advertencia (no bloquea)', () => {
+    const fin = reportado(anual(2025, 100, 40, 50), anual(2024, 90, 40, 60), anual(2023, 80, 40, 70), anual(2022, 70, 40, 0), anual(2021, 60, 40, 0));
+    const c = eval1({ finnhub_reportado: fin });
+    expect(c.autofinanciado.estado).toBe('advertencia');
+    expect(bloqueosCalidad(c).incumple).toEqual([]);
+  });
+  it('años desde una fecha', () => { expect(aniosDesde('2021-11-28', AHORA)).toBeCloseTo(5, 1); expect(aniosDesde('x', AHORA)).toBeNull(); });
+});
+
+describe('v0.99: el Motor aplica el filtro de calidad (PCP y PMP al abrir)', () => {
+  const entrada = (portafolio: 'PCP' | 'PMP', x: Partial<EntradaMotor> = {}): EntradaMotor => ({
+    corrida_id: 'c', ticker: 'X', portafolio_codigo: portafolio, tipo_evaluacion: 'nueva_posicion', ruta: 'analitica', fecha_evaluacion: '2026-11-28',
+    reglas_versiones_ids: [], parametros_versiones: [], snapshot_id: 's', agentes_requeridos: [], resultados_agentes: {},
+    auditoria: { veredicto: 'CUMPLE', reglas_revisadas: [] } as never, director: { estado: 'ok' }, datos_vencidos: [], datos_faltantes: [], posicion_confirmada: true,
+    capital: { efectivo_disponible: '100', monto_requerido: '25', veredicto_riesgo: 'VIABLE' }, tesis_estado: 'intacta', momento: { detonante_confirmado: true }, ...x,
+  });
+  for (const p of ['PCP', 'PMP'] as const) {
+    it(`${p}: empresa pequeña = NO_COMPRAR`, () => {
+      const r = decidir(entrada(p, { calidad: { incumple: ['tamaño: pequeña'], sin_datos: [], advertencias: [] } }));
+      expect(r.decision).toBe('NO_COMPRAR');
+      expect(r.motivos.map(m => m.codigo)).toContain('CALIDAD_EMPRESA');
+    });
+    it(`${p}: tamaño sin datos = NO_EVALUABLE`, () => {
+      expect(decidir(entrada(p, { calidad: { incumple: [], sin_datos: ['tamaño'], advertencias: [] } })).decision).toBe('NO_EVALUABLE');
+    });
+  }
+  it('una recompra no pasa por el filtro', () => {
+    const r = decidir(entrada('PCP', { tipo_evaluacion: 'recompra', calidad: { incumple: ['tamaño: pequeña'], sin_datos: [], advertencias: [] } }));
+    expect(r.motivos.map(m => m.codigo)).not.toContain('CALIDAD_EMPRESA');
+  });
+  it('con advertencias pero sin incumplimientos no bloquea', () => {
+    const r = decidir(entrada('PCP', { calidad: { incumple: [], sin_datos: [], advertencias: ['mediana'] } }));
+    expect(r.motivos.find(m => m.codigo === 'CALIDAD_EMPRESA')).toMatchObject({ resultado: 'cumple' });
+    expect(r.decision).not.toBe('NO_COMPRAR');
+  });
+});

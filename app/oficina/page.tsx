@@ -69,6 +69,7 @@ interface Detalle {
   comparacion_pares?: { principal: string; tickers: string[]; paises?: Record<string, { codigo: string | null; nombre: string | null; nivel: string | null; motivo: string | null }>; metricas: { id: string; etiqueta: string; unidad: string; mejor: string; valores: Record<string, number | null>; fuentes?: Record<string, string | null>; mejor_ticker: string | null; en_ranking?: boolean }[]; puntajes: { ticker: string; puntaje: number | null; metricas_con_dato: number }[]; sugerencia: { ticker: string; metricas_mejores: number; metricas_comparables: number; texto: string } | null; avisos: string[] } | null
   recompra?: { portafolio: 'PMP' | 'PLP'; monto: string | null; disparada: boolean; por_stop: boolean; por_senal: boolean; precio_actual: string | null; stop: string | null; senales_cumplidas: string[]; faltantes: string[] } | null
   entrada_pcp?: { confirmada: boolean; senales_minimas: number | null; fuerza: string | null; no_evaluables: string[]; cumplidas: { id: string; detalle: string }[] } | null
+  calidad_empresa?: { tamano: string | null; capitalizacion_millones: number | null; historial_anios: number | null; tamano_regla: { estado: string | null; texto: string | null }; historial_regla: { estado: string | null; texto: string | null }; fcf_consistente: { estado: string | null; texto: string | null; anios: { fy: string; valor: number }[]; positivos: number | null; ttm: number | null }; autofinanciado: { estado: string | null; texto: string | null }; avisos: string[] } | null
   salud_financiera?: { resumen: string | null; texto: string | null; financiera?: boolean; industria?: string | null; ganancias: { estado: string | null; ttm: number | null; anual: number | null; fy: string | null }; flujo_caja: { estado: string | null; ttm: number | null; anual: number | null; fy: string | null }; avisos: string[] } | null
   dividendo_pmp?: { estado: string | null; texto: string | null; rendimiento_actual: number | null; rendimiento_promedio: number | null; puntos: number | null; anios_cubiertos: number | null; ultimo_dividendo: { fecha: string | null; monto: number | null } | null } | null
   valuacion?: { anios: number | null; pe_objetivo: number | null; origen_pe: string | null; eps: number | null; origen_eps: string | null; precio_objetivo: number | null; cierre: number | null; ganancia_total_pct: number | null; ganancia_anualizada_pct: number | null; fecha: string | null; motivo: string | null; avisos: string[]; per: { per_actual: number | null; per_promedio: number | null; puntos: number | null; relacion: string | null; motivo: string | null } | null } | null
@@ -214,6 +215,30 @@ export default function OficinaPage() {
         <div style={{ fontSize: 11, color: '#666', marginTop: 8 }}>
           {etiqueta(d.corrida.tipo_evaluacion)} · ruta {etiqueta(d.corrida.ruta)} · {d.corrida.disparador ?? '—'} · datos al {d.corrida.snapshot_fecha_datos ?? '—'} · {fecha(d.corrida.iniciada_at)}
         </div>
+
+        {d.calidad_empresa && (
+          <Seccion titulo="Preguntas clave (PCP y PMP)">
+            {([
+              ['Tamaño y antigüedad', d.calidad_empresa.tamano_regla.estado === 'incumple' || d.calidad_empresa.historial_regla.estado === 'incumple' ? 'incumple' : d.calidad_empresa.tamano_regla.estado === 'sin_datos' || d.calidad_empresa.historial_regla.estado === 'sin_datos' ? 'sin_datos' : d.calidad_empresa.tamano_regla.estado === 'advertencia' ? 'advertencia' : 'cumple', `${d.calidad_empresa.tamano_regla.texto ?? ''} ${d.calidad_empresa.historial_regla.texto ?? ''}`],
+              ['3. ¿Genera flujo de caja libre de forma consistente?', d.calidad_empresa.fcf_consistente.estado, d.calidad_empresa.fcf_consistente.texto],
+              ['4. ¿Su crecimiento se financia solo?', d.calidad_empresa.autofinanciado.estado, d.calidad_empresa.autofinanciado.texto],
+            ] as const).map(([pregunta, estado, texto]) => {
+              const color = estado === 'cumple' || estado === 'no_aplica' ? C.success : estado === 'incumple' ? C.danger : C.warning
+              const marca = estado === 'cumple' ? '✔' : estado === 'no_aplica' ? '—' : estado === 'incumple' ? '✖ NO SE COMPRA' : estado === 'advertencia' ? '⚠ advertencia' : '? sin datos'
+              return (
+                <div key={pregunta} style={{ marginBottom: 6 }}>
+                  <div style={{ fontSize: 12, fontWeight: 700 }}>{pregunta} <span style={{ color }}>{marca}</span></div>
+                  <div style={{ fontSize: 11, color: '#aaa' }}>{texto}</div>
+                </div>
+              )
+            })}
+            {d.calidad_empresa.fcf_consistente.anios.length > 0 && (
+              <div style={{ fontSize: 11, color: '#777' }}>Flujo de caja libre por año: {d.calidad_empresa.fcf_consistente.anios.map(a => `${a.fy.replace('fy', '')}: ${a.valor >= 0 ? '+' : '−'}`).join(' · ')}{d.calidad_empresa.fcf_consistente.ttm !== null ? ` · 12 meses: ${d.calidad_empresa.fcf_consistente.ttm >= 0 ? '+' : '−'}` : ''}</div>
+            )}
+            <div style={{ fontSize: 11, color: '#777', marginTop: 4 }}>Preguntas 1 (cómo gana dinero) y 2 (ventaja competitiva): pendientes de la respuesta de la IA. Tamaño, antigüedad (5 años) y flujo de caja libre bloquean la compra; el resto es advertencia.</div>
+            {d.calidad_empresa.avisos.map((x, i) => <div key={i} style={{ fontSize: 11, color: C.warning, marginTop: 3 }}>• {x}</div>)}
+          </Seccion>
+        )}
 
         <Seccion titulo="Motivos">
           {d.motivos.length === 0

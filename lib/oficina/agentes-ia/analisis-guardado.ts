@@ -21,6 +21,7 @@ import { clasificarTesisPropuesta, fundamentalMarcaCambio, hayTesisVigente } fro
 import { leer, obtenerDatosFundamental } from './datos-reales';
 import { FINNHUB_CABECERA_CLAVE, FINNHUB_URL_BASE } from './constantes';
 import { obtenerCotizacionVivo } from '../conexion/cotizacion-vivo';
+import { evaluarCalidadEmpresa } from '../conexion/calidad-empresa';
 import { avisoRiesgoPais, paisEfectivo, riesgoDePais } from '../conexion/riesgo-pais';
 import { obtenerComparacionPares } from '../conexion/comparacion-pares';
 import type { ComparacionPares } from '../conexion/comparacion-pares';
@@ -124,14 +125,21 @@ export async function ejecutarAnalisisGuardado(cliente: ClienteGuardado, deps: D
   let industria: string | null = null;
   let aviso_industria: string | null = null;
   let pais_codigo: unknown = null;
+  let perfil_finnhub: unknown = null;
   if (portafolio === 'PCP' || portafolio === 'PMP') {
     const pf = await leer(datosDeps, `${FINNHUB_URL_BASE}/stock/profile2?symbol=${encodeURIComponent(ticker)}`, { Accept: 'application/json', [FINNHUB_CABECERA_CLAVE]: datosDeps.finnhub_key });
     const ind = pf.ok && typeof pf.json === 'object' && pf.json !== null ? (pf.json as Record<string, unknown>)['finnhubIndustry'] : undefined;
+    perfil_finnhub = pf.ok ? pf.json : null;
     pais_codigo = pf.ok && typeof pf.json === 'object' && pf.json !== null ? (pf.json as Record<string, unknown>)['country'] : null;
     if (typeof ind === 'string' && ind.trim() !== '') industria = ind.trim();
     else aviso_industria = `no se pudo leer el sector de la empresa (${pf.ok ? 'sin industria' : pf.motivo}); se aplica la regla general de flujo de caja libre`;
   }
   const salud_financiera = portafolio === 'PCP' || portafolio === 'PMP' ? evaluarSaludFinanciera(resto, { obligatoria: portafolio === 'PMP', industria }) : undefined;
+  // v0.99: filtro de calidad (tamaño, historial en bolsa, flujo de caja libre consistente, crecimiento autofinanciado) en PCP y PMP
+  const historial_velas_anios = velas.ok && velas.velas.diarias.length > 1 ? (velas.velas.diarias[velas.velas.diarias.length - 1]!.time - velas.velas.diarias[0]!.time) / (365.25 * 86400) : null;
+  const calidad_empresa = portafolio === 'PCP' || portafolio === 'PMP'
+    ? evaluarCalidadEmpresa({ perfil: perfil_finnhub, finnhub_reportado: (resto as Record<string, unknown>)['finnhub_reportado'], fcf_ttm: salud_financiera?.flujo_caja.ttm ?? null, industria, historial_velas_anios: Number.isFinite(historial_velas_anios) ? historial_velas_anios : null, ahora: deps.ahora() })
+    : undefined;
   const ficha_datos = portafolio === 'PMP' ? await reunirDatosFicha(datosDeps, ticker, resto) : undefined;
   // v0.73: dividendo de PMP (paga / lado verde o rojo de «Dividendo vs precio» contra el promedio de 5 años); con los dividendos y las velas diarias ya leídos
   const dividendo_pmp = portafolio === 'PMP'
@@ -310,7 +318,7 @@ export async function ejecutarAnalisisGuardado(cliente: ClienteGuardado, deps: D
     snapshot_id, snapshot_generado_en: ahora, snapshot_fecha_datos: fechaEnZona(new Date(ahora), ZONA_OFICINA), expediente_id: exp.expediente_id, posicion_existe,
     reglas_versiones_ids: [], tesis_ref: null, parametros: par.filas as unknown as FilaParametro[], velas: velas.ok ? velas.velas : null,
     sobres: { [AGENTE_FUNDAMENTAL]: sobreFundamental, [AGENTE_TECNICO]: sobreTecnico }, sobre_auditor: null,
-    ...(ficha_datos !== undefined ? { ficha_datos } : {}), ...(salud_financiera !== undefined ? { salud_financiera } : {}), ...(dividendo_pmp !== undefined ? { dividendo_pmp } : {}), ...(valuacion !== undefined ? { valuacion_modelo: valuacion } : {}), ...(typeof rolExp === 'string' && rolExp !== '' ? { rol_expediente: rolExp } : {}), watchlist: watchlist.datos, ...(watchlist.avisos.length + avisos_pcp.length > 0 ? { avisos: [...watchlist.avisos, ...avisos_pcp] } : {}),
+    ...(ficha_datos !== undefined ? { ficha_datos } : {}), ...(salud_financiera !== undefined ? { salud_financiera } : {}), ...(calidad_empresa !== undefined ? { calidad_empresa } : {}), ...(dividendo_pmp !== undefined ? { dividendo_pmp } : {}), ...(valuacion !== undefined ? { valuacion_modelo: valuacion } : {}), ...(typeof rolExp === 'string' && rolExp !== '' ? { rol_expediente: rolExp } : {}), watchlist: watchlist.datos, ...(watchlist.avisos.length + avisos_pcp.length > 0 ? { avisos: [...watchlist.avisos, ...avisos_pcp] } : {}),
     ...(salida_pcp !== undefined ? { salida_pcp } : {}),
     ...(salida_pmp !== undefined ? { salida_pmp: { monto_invertido: salida_pmp.monto_invertido, niveles: salida_pmp.niveles, senales_previas: salida_pmp.senales_previas, stop: salida_pmp.stop } } : {}),
     ...(recompra_plp !== undefined ? { recompra_plp } : {}),
