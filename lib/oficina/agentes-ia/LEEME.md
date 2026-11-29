@@ -683,3 +683,7 @@ La apertura de un trade NO crea fila en `trade_executions` (solo recompras y ven
 ## v0.97 — País de operación por ticker
 
 Finnhub/Webull dan el país de domicilio legal (PDD sale como Irlanda, MELI como Uruguay). `PAIS_OPERACION_POR_TICKER` en `conexion/riesgo-pais.ts` (editable) fija el país donde opera la empresa y manda sobre la API (PDD→CN, MELI→BR, BABA/JD/BIDU→CN, etc.).
+
+## v0.98 — Forward P/E sin mezclar monedas
+
+Con el `forwardEps` nuevo de Webull (ventana de 4 trimestres, ver `route.ts`), el Forward P/E se calcula como P/E de Webull × (EPS TTM / EPS forward), independiente de la moneda. Si no hay P/E, solo se usa precio/EPS cuando el estado financiero está en USD (PDD reporta en CNY: antes salía 2.76x, falso).

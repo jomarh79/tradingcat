@@ -62,7 +62,7 @@ describe('v0.92: comparación con pares (ranking promedio)', () => {
   it('Webull manda: márgenes, crecimiento, P/E y Forward P/E salen de Webull; Finnhub solo completa (ROE, deuda/capital, EV/EBITDA)', () => {
     const inc = { success: true, ttm: { revenue: 1000, opIncome: 100, netIncome: 80, dilutedEps: 4 }, annual: [{ endDate: '2024-12-31', revenue: 800 }, { endDate: '2025-12-31', revenue: 1000 }], forwardEps: { eps: 5 } };
     const w = extraerMetricasWebull(inc, { pe: 22 }, 50);
-    expect(w).toMatchObject({ margen_operativo: 10, margen_neto: 8, crecimiento_ventas: 25, pe: 22, pe_forward: 10 });
+    expect(w).toMatchObject({ margen_operativo: 10, margen_neto: 8, crecimiento_ventas: 25, pe: 22, pe_forward: 17.6 });
     expect(w.roe).toBeUndefined();
     const fin = extraerMetricas({ metric: { peTTM: 99, operatingMarginTTM: 1, roeTTM: 30, 'totalDebt/totalEquityQuarterly': 0.4, 'currentEv/ebitdaTTM': 12 } });
     const u = unirFuentes(w, fin);
@@ -134,5 +134,23 @@ describe('v0.92: comparación con pares (ranking promedio)', () => {
   it('v0.95: deuda/capital exactamente 0 se toma como sin dato (emisores extranjeros como PDD o SAN); 0.03 sí cuenta', () => {
     expect(extraerMetricas({ metric: { 'totalDebt/totalEquityQuarterly': 0 } }).deuda_capital).toBeNull();
     expect(extraerMetricas({ metric: { 'totalDebt/totalEquityQuarterly': 0.03 } }).deuda_capital).toBe(0.03);
+  });
+});
+
+describe('v0.98: Forward P/E sin mezclar monedas', () => {
+  it('con P/E de Webull usa pe × EPS TTM / EPS forward (PDD en CNY no se divide contra precio en USD)', () => {
+    const income = { ttm: { currency: 'CNY', dilutedEps: 60, revenue: 100, opIncome: 20, netIncome: 20 }, forwardEps: { eps: 80 }, annual: [] };
+    const r = extraerMetricasWebull(income, { pe: 9 }, 100);
+    expect(r.pe_forward).toBeCloseTo(9 * 60 / 80, 6);
+  });
+  it('sin P/E y en moneda no USD no inventa múltiplos con el precio', () => {
+    const income = { ttm: { currency: 'CNY', dilutedEps: 60 }, forwardEps: { eps: 80 }, annual: [] };
+    const r = extraerMetricasWebull(income, {}, 100);
+    expect(r.pe).toBeUndefined();
+    expect(r.pe_forward).toBeUndefined();
+  });
+  it('en USD sin P/E sigue usando el precio', () => {
+    const r = extraerMetricasWebull({ ttm: { currency: 'USD', dilutedEps: 5 }, forwardEps: { eps: 10 }, annual: [] }, {}, 100);
+    expect(r.pe).toBeCloseTo(20); expect(r.pe_forward).toBeCloseTo(10);
   });
 });

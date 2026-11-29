@@ -181,10 +181,15 @@ export function extraerMetricasWebull(income: unknown, fundamentals: unknown, pr
   const fj = esObj(fundamentals) ? fundamentals : {};
   const pe = numW(fj['pe']);
   const epsTtm = numW(ttm['dilutedEps']);
+  // Los estados de Webull vienen en la moneda de reporte (PDD, por ejemplo, en CNY) y el precio en USD: dividir uno entre otro da múltiplos falsos.
+  const moneda = typeof ttm['currency'] === 'string' ? (ttm['currency'] as string).trim().toUpperCase() : null;
+  const enUsd = moneda === null || moneda === '' || moneda === 'USD';
   if (pe !== null && pe > 0) out.pe = pe;
-  else if (precio !== null && epsTtm !== null && epsTtm > 0) out.pe = precio / epsTtm;
+  else if (enUsd && precio !== null && epsTtm !== null && epsTtm > 0) out.pe = precio / epsTtm;
   const fwd = esObj(ij['forwardEps']) ? numW(ij['forwardEps']['eps']) : null;
-  if (precio !== null && fwd !== null && fwd > 0) out.pe_forward = precio / fwd;
+  // Forward P/E independiente de la moneda: P/E de Webull × (EPS TTM / EPS forward), ambos del mismo estado financiero.
+  if (pe !== null && pe > 0 && epsTtm !== null && epsTtm > 0 && fwd !== null && fwd > 0) out.pe_forward = pe * (epsTtm / fwd);
+  else if (enUsd && precio !== null && fwd !== null && fwd > 0) out.pe_forward = precio / fwd;
   return out;
 }
 
