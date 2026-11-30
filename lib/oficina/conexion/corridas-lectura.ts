@@ -107,6 +107,7 @@ export interface ReglaCalidadDetalle { estado: string | null; texto: string | nu
 export interface CalidadEmpresaDetalle {
   tamano: string | null; capitalizacion_millones: number | null; historial_anios: number | null;
   tamano_regla: ReglaCalidadDetalle; historial_regla: ReglaCalidadDetalle; fcf_consistente: ReglaCalidadDetalle & { anios: { fy: string; valor: number }[]; positivos: number | null; ttm: number | null }; autofinanciado: ReglaCalidadDetalle;
+  fuente_flujo: string | null;
   avisos: string[];
 }
 export function calidadEmpresaDe(ref: Record<string, unknown>): CalidadEmpresaDetalle | null {
@@ -119,7 +120,7 @@ export function calidadEmpresaDe(ref: Record<string, unknown>): CalidadEmpresaDe
     tamano: txt(x['tamano']), capitalizacion_millones: n(x['capitalizacion_millones']), historial_anios: n(x['historial_anios']),
     tamano_regla: regla(x['tamano_regla']), historial_regla: regla(x['historial_regla']),
     fcf_consistente: { ...regla(f), anios: arr(f['anios']).filter(esObj).map(a => ({ fy: txt(a['fy']) ?? '', valor: n(a['valor']) ?? 0 })), positivos: n(f['positivos']), ttm: n(f['ttm']) },
-    autofinanciado: regla(x['autofinanciado']), avisos: arr(x['avisos']).map(textoCorto),
+    autofinanciado: regla(x['autofinanciado']), fuente_flujo: txt(x['fuente_flujo']), avisos: arr(x['avisos']).map(textoCorto),
   };
 }
 /** v0.100: respuestas de la IA a las preguntas 1 y 2 (referencias.preguntas_negocio). Solo lectura. */

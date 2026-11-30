@@ -709,3 +709,11 @@ Decisión de Jaime (28-nov): en PCP y PMP solo se compran empresas grandes y meg
 
 - Preguntas 1 y 2: la validación comparaba los márgenes con signo, y un margen de −0.52% rechazaba «0.5». Ahora compara sin signo y admite años (1900–2099); el prompt pide decir los márgenes negativos con palabras.
 - Flujo de caja libre (pregunta 3): ventana de 5 años fiscales SEGUIDOS desde el más reciente. Si a la fuente le falta un año (MDB no trajo 2023), ese año cuenta como dato faltante y no se salta.
+
+## v0.102 — Flujo de caja y perfil desde Webull
+
+- Rutas nuevas (hay que copiarlas): `app/api/webull/cash-flow/route.ts`, `app/api/webull/company-profile/route.ts` y el ayudante `app/api/webull/webull-get.ts` (llamada firmada compartida). Endpoints de Webull: `/market-data/fundamentals/cash-flows/get` y `/company-profiles/get`. Caché de 6 h (flujo) y 24 h (perfil).
+- Preguntas 3 y 4 leen el flujo de caja de Webull primero (hasta 10 años; FCF = flujo operativo + capex; financiamiento = emisión neta de acciones + de deuda) y Finnhub solo si Webull no trae años. No se mezclan las dos fuentes (numeran distinto el año fiscal). /oficina indica la fuente.
+- Preguntas 1 y 2 reciben la descripción oficial del negocio y las industrias de Webull, además del nombre, tus Notas y los márgenes.
+- El perfil de Webull NO trae capitalización ni fecha de salida a bolsa (`establish_date` es la fundación): el tamaño y el historial siguen saliendo de Finnhub.
+- Se borró la ruta temporal `app/api/webull/probe/route.ts` (si la copiaste, bórrala).

@@ -32,6 +32,8 @@ export interface CalidadEmpresa {
   fcf_consistente: ReglaCalidad & { anios: { fy: string; valor: number }[]; positivos: number; ttm: number | null };
   /** Pregunta 4. */
   autofinanciado: ReglaCalidad;
+  /** De dónde salieron los años de flujo de caja. */
+  fuente_flujo: 'webull' | 'finnhub' | null;
   avisos: string[];
 }
 
@@ -50,6 +52,8 @@ interface EntradaCalidad {
   /** profile2 de Finnhub: marketCapitalization (millones de USD) e ipo (fecha). */
   perfil: unknown;
   finnhub_reportado?: unknown;
+  /** v0.102: respuesta de /api/webull/cash-flow ({annual:[{fiscalYear,fcf,netStockIssRet,netDebtIssRet,cff}]}). Webull primero; Finnhub solo si Webull no trae años. */
+  webull_cash_flow?: unknown;
   /** TTM del flujo de caja libre (la medida de salud financiera ya leída). */
   fcf_ttm?: number | null;
   industria?: string | null;
@@ -80,18 +84,31 @@ export function evaluarCalidadEmpresa(e: EntradaCalidad): CalidadEmpresa {
     : historial >= HISTORIAL_MINIMO_ANIOS ? { estado: 'cumple', texto: `Historial en bolsa de ${historial.toFixed(1)} años (mínimo ${HISTORIAL_MINIMO_ANIOS}).` }
       : { estado: 'incumple', texto: `Solo ${historial.toFixed(1)} años en bolsa; se exigen al menos ${HISTORIAL_MINIMO_ANIOS}.` };
 
-  // Flujo de caja libre por año fiscal (operativo − pagos de propiedad, planta y equipo) de los estados anuales de Finnhub
+  // Flujo de caja libre por año fiscal. Webull primero (/api/webull/cash-flow: cfo + capex; financiamiento = emisión neta de acciones + de deuda);
+  // si Webull no trae años, el de Finnhub (operativo − pagos de propiedad, planta y equipo; financiamiento neto total). NO se mezclan: los años fiscales se numeran distinto.
   const fcf: { fy: string; valor: number }[] = [];
-  const operativo: Record<string, number> = {}; const financiamiento: Record<string, number> = {};
-  if (e.finnhub_reportado !== undefined && e.finnhub_reportado !== null) {
+  const financiamiento: Record<string, number> = {};
+  let fuente_flujo: CalidadEmpresa['fuente_flujo'] = null;
+  const wb = objeto(e.webull_cash_flow);
+  const filasWb = (Array.isArray(wb?.['annual']) ? (wb!['annual'] as unknown[]) : []).map(objeto).filter((x): x is Record<string, unknown> => x !== null && num(x['fiscalYear']) !== null && num(x['fcf']) !== null);
+  if (filasWb.length > 0) {
+    fuente_flujo = 'webull';
+    for (const f of filasWb) {
+      const fy = `fy${String(num(f['fiscalYear']))}`;
+      fcf.push({ fy, valor: num(f['fcf']) as number });
+      const acc = num(f['netStockIssRet']); const deu = num(f['netDebtIssRet']); const cff = num(f['cff']);
+      const fin = acc !== null && deu !== null ? acc + deu : cff;
+      if (fin !== null) financiamiento[fy] = fin;
+    }
+  } else if (e.finnhub_reportado !== undefined && e.finnhub_reportado !== null) {
     const r = itemsDesdeFinnhub({ reportado: e.finnhub_reportado }, { generado_en: e.ahora, anios: 10 });
     if (r.ok) {
+      fuente_flujo = 'finnhub';
       for (const i of r.items) {
-        const m = /^(flujo_caja_libre|flujo_operativo|flujo_financiamiento)_(fy\d{4})$/.exec(i.id);
+        const m = /^(flujo_caja_libre|flujo_financiamiento)_(fy\d{4})$/.exec(i.id);
         const v = num(i.valor);
         if (m === null || v === null) continue;
         if (m[1] === 'flujo_caja_libre') fcf.push({ fy: m[2] as string, valor: v });
-        else if (m[1] === 'flujo_operativo') operativo[m[2] as string] = v;
         else financiamiento[m[2] as string] = v;
       }
     } else avisos.push(`flujo de caja anual no legible: ${r.errores[0] ?? 'error'}`);
@@ -126,11 +143,11 @@ export function evaluarCalidadEmpresa(e: EntradaCalidad): CalidadEmpresa {
       const levantando = conFin.filter(fy => (financiamiento[fy] as number) > 0).length;
       auto = sinCubrir === 0 && levantando <= 1
         ? { estado: 'cumple', texto: `En los últimos ${ANIOS_AUTOFINANCIADO} años su operación cubre sus inversiones y no depende de capital externo de forma recurrente.` }
-        : { estado: 'advertencia', texto: `En los últimos ${ANIOS_AUTOFINANCIADO} años: ${sinCubrir} con flujo de caja libre negativo y ${levantando} con entrada neta de dinero por financiamiento (deuda o acciones). Su crecimiento puede depender de financiamiento externo.` };
+        : { estado: 'advertencia', texto: `En los últimos ${ANIOS_AUTOFINANCIADO} años: ${sinCubrir} con flujo de caja libre negativo y ${levantando} con entrada neta de dinero por deuda o acciones. Su crecimiento puede depender de financiamiento externo.` };
     }
   }
 
-  return { tamano, capitalizacion_millones: cap, tamano_regla, historial_anios: historial, historial_regla, fcf_consistente: { ...fcf_regla, anios: ultimos, positivos, ttm }, autofinanciado: auto, avisos };
+  return { tamano, capitalizacion_millones: cap, tamano_regla, historial_anios: historial, historial_regla, fcf_consistente: { ...fcf_regla, anios: ultimos, positivos, ttm }, autofinanciado: auto, fuente_flujo, avisos };
 }
 
 /** ¿Algo de la calidad impide comprar? Lo usa el Motor: tamaño, historial y flujo de caja libre. Las advertencias no bloquean. */

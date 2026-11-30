@@ -138,9 +138,24 @@ export async function ejecutarAnalisisGuardado(cliente: ClienteGuardado, deps: D
   const salud_financiera = portafolio === 'PCP' || portafolio === 'PMP' ? evaluarSaludFinanciera(resto, { obligatoria: portafolio === 'PMP', industria }) : undefined;
   // v0.99: filtro de calidad (tamaño, historial en bolsa, flujo de caja libre consistente, crecimiento autofinanciado) en PCP y PMP
   const historial_velas_anios = velas.ok && velas.velas.diarias.length > 1 ? (velas.velas.diarias[velas.velas.diarias.length - 1]!.time - velas.velas.diarias[0]!.time) / (365.25 * 86400) : null;
-  const calidad_empresa = portafolio === 'PCP' || portafolio === 'PMP'
-    ? evaluarCalidadEmpresa({ perfil: perfil_finnhub, finnhub_reportado: (resto as Record<string, unknown>)['finnhub_reportado'], fcf_ttm: salud_financiera?.flujo_caja.ttm ?? null, industria, historial_velas_anios: Number.isFinite(historial_velas_anios) ? historial_velas_anios : null, ahora: deps.ahora() })
+  // v0.102: Webull primero para el flujo de caja anual (hasta 10 años) y el perfil de la empresa (descripción del negocio). Si fallan, Finnhub / lo que ya había.
+  const cabeceraWebull = { Accept: 'application/json', Authorization: datosDeps.authorization };
+  let webull_cash_flow: unknown = null;
+  let webull_perfil: unknown = null;
+  const avisos_webull: string[] = [];
+  if (portafolio === 'PCP' || portafolio === 'PMP') {
+    const [cfw, pfw] = await Promise.all([
+      leer(datosDeps, `${datosDeps.origen}/api/webull/cash-flow?symbol=${encodeURIComponent(ticker)}`, cabeceraWebull),
+      leer(datosDeps, `${datosDeps.origen}/api/webull/company-profile?symbol=${encodeURIComponent(ticker)}`, cabeceraWebull),
+    ]);
+    if (cfw.ok && typeof cfw.json === 'object' && cfw.json !== null && (cfw.json as Record<string, unknown>)['success'] === true) webull_cash_flow = cfw.json;
+    else avisos_webull.push(`flujo de caja de Webull no disponible (${cfw.ok ? 'respuesta sin success' : cfw.motivo}); se usa Finnhub`);
+    if (pfw.ok && typeof pfw.json === 'object' && pfw.json !== null && (pfw.json as Record<string, unknown>)['success'] === true) webull_perfil = pfw.json;
+  }
+  const calidad_empresa_base = portafolio === 'PCP' || portafolio === 'PMP'
+    ? evaluarCalidadEmpresa({ perfil: perfil_finnhub, finnhub_reportado: (resto as Record<string, unknown>)['finnhub_reportado'], webull_cash_flow, fcf_ttm: salud_financiera?.flujo_caja.ttm ?? null, industria, historial_velas_anios: Number.isFinite(historial_velas_anios) ? historial_velas_anios : null, ahora: deps.ahora() })
     : undefined;
+  const calidad_empresa = calidad_empresa_base === undefined ? undefined : { ...calidad_empresa_base, avisos: [...avisos_webull, ...calidad_empresa_base.avisos] };
   const ficha_datos = portafolio === 'PMP' ? await reunirDatosFicha(datosDeps, ticker, resto) : undefined;
   // v0.73: dividendo de PMP (paga / lado verde o rojo de «Dividendo vs precio» contra el promedio de 5 años); con los dividendos y las velas diarias ya leídos
   const dividendo_pmp = portafolio === 'PMP'
@@ -202,7 +217,9 @@ export async function ejecutarAnalisisGuardado(cliente: ClienteGuardado, deps: D
     const rev = typeof ttmObj['revenue'] === 'number' ? ttmObj['revenue'] : null;
     const pct = (x: unknown): number | null => (rev !== null && rev > 0 && typeof x === 'number' && Number.isFinite(x) ? Math.round((x / rev) * 1000) / 10 : null);
     preguntas_negocio = () => responderPreguntasNegocio(deps.llamar, deps.modelo_analista, {
-      ticker, nombre: typeof perfilObj['name'] === 'string' ? (perfilObj['name'] as string) : null, industria, pais: typeof pais_codigo === 'string' ? pais_codigo : null,
+      ticker, nombre: typeof (webull_perfil as Record<string, unknown> | null)?.['name'] === 'string' ? ((webull_perfil as Record<string, unknown>)['name'] as string) : typeof perfilObj['name'] === 'string' ? (perfilObj['name'] as string) : null, industria, pais: typeof pais_codigo === 'string' ? pais_codigo : null,
+      descripcion: typeof (webull_perfil as Record<string, unknown> | null)?.['description'] === 'string' ? ((webull_perfil as Record<string, unknown>)['description'] as string) : null,
+      industrias: Array.isArray((webull_perfil as Record<string, unknown> | null)?.['industries']) ? ((webull_perfil as Record<string, unknown>)['industries'] as unknown[]).filter((x): x is string => typeof x === 'string') : [],
       notas: watchlist.datos?.negocio ?? null, margen_operativo_pct: pct(ttmObj['opIncome']), margen_neto_pct: pct(ttmObj['netIncome']),
     });
   }

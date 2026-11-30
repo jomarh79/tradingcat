@@ -111,3 +111,26 @@ describe('v0.101: ventana de 5 años seguidos', () => {
     expect(c.fcf_consistente.estado).toBe('sin_datos');   // 4 positivos + 1 año sin dato: no se puede confirmar ni negar
   });
 });
+
+describe('v0.102: flujo de caja de Webull primero (datos reales de MDB)', () => {
+  const fila = (fiscalYear: number, cfo: number, capex: number, stock: number, debt: number) => ({ fiscalYear, fcf: cfo + capex, netStockIssRet: stock, netDebtIssRet: debt, cff: stock + debt });
+  const mdb = { success: true, annual: [
+    fila(2021, -42673000, -11773000, 35512000, -4633000), fila(2022, 6980000, -8072000, 924058000, -33166000), fila(2023, -12970000, -7244000, 34710000, -4510000),
+    fila(2024, 121477000, -6074000, 43724000, -5483000), fila(2025, 150191000, -29550000, 38016000, -6179000), fila(2026, 505148000, -4960000, -356326000, -7539000),
+  ] };
+  it('MDB: 3 de 5 años positivos (2026, 2025, 2024) = no se compra; 2023 ya no falta', () => {
+    const c = evaluarCalidadEmpresa({ perfil: perfil(25_788), webull_cash_flow: mdb, finnhub_reportado: cincoBuenos, fcf_ttm: 400_000_000, industria: 'Technology', ahora: AHORA });
+    expect(c.fuente_flujo).toBe('webull');
+    expect(c.fcf_consistente.anios.map(a => a.fy)).toEqual(['fy2026', 'fy2025', 'fy2024', 'fy2023', 'fy2022']);
+    expect(c.fcf_consistente).toMatchObject({ estado: 'incumple', positivos: 3 });
+  });
+  it('financiamiento = emisión neta de acciones + de deuda: 2 de 3 años con entrada neta = advertencia', () => {
+    const c = evaluarCalidadEmpresa({ perfil: perfil(25_788), webull_cash_flow: mdb, fcf_ttm: 400_000_000, industria: 'Technology', ahora: AHORA });
+    expect(c.autofinanciado.estado).toBe('advertencia');
+  });
+  it('sin datos de Webull usa Finnhub', () => {
+    const c = evaluarCalidadEmpresa({ perfil: perfil(50_000), webull_cash_flow: null, finnhub_reportado: cincoBuenos, fcf_ttm: 10, industria: 'Technology', ahora: AHORA });
+    expect(c.fuente_flujo).toBe('finnhub');
+    expect(c.fcf_consistente.estado).toBe('cumple');
+  });
+});

@@ -12,6 +12,8 @@ const MAX_CARACTERES_FRASE = 400;
 
 export interface PerfilNegocio {
   ticker: string; nombre: string | null; industria: string | null; pais: string | null;
+  /** Descripción del negocio y industrias de Webull (company-profile); null si no vino. */
+  descripcion?: string | null; industrias?: string[];
   /** Tu campo Notas de la watchlist (lo que tú sabes del negocio). */
   notas: string | null;
   /** Márgenes TTM calculados por código (porcentaje); null si no hay dato. */
@@ -33,10 +35,10 @@ export const ESQUEMA_NEGOCIO: Record<string, unknown> = {
 };
 
 export const PROMPT_NEGOCIO = `Eres un analista de negocio que responde DOS preguntas sobre una empresa cotizada para un inversionista de largo plazo.
-Recibes un objeto JSON con el perfil de la empresa (ticker, nombre, sector, país, notas del inversionista y, si existen, el margen operativo y el margen neto de los últimos 12 meses).
+Recibes un objeto JSON con el perfil de la empresa (ticker, nombre, sector, país, descripción oficial del negocio, industrias, notas del inversionista y, si existen, el margen operativo y el margen neto de los últimos 12 meses). Apóyate primero en la descripción y en las notas.
 1) como_gana_dinero: en EXACTAMENTE tres frases cortas y concretas explica de dónde sale el dinero: quién paga, por qué paga, cada cuánto paga (suscripción, compra única, recurrente...) y qué margen queda. Si no puedes explicarlo con claridad en tres frases (porque no conoces el negocio o es poco claro), pon puede_explicarlo en false y frases vacía.
 2) ventaja_competitiva: ¿tiene una ventaja competitiva REAL y duradera (efectos de red, costos de cambio, escala, marca, patentes, activos difíciles de copiar...)? existe: «si», «no» o «dudosa». Si es «si», en cual escribe en una frase cuál es; si es «no» o «dudosa», cual puede explicar por qué o ir null. Sé crítico: una buena empresa no siempre tiene ventaja real.
-Reglas: usa solo tu conocimiento general del negocio y las notas recibidas; no inventes cifras. Si mencionas un margen, usa EXACTAMENTE los que vienen en el perfil (si es negativo dilo con palabras, por ejemplo «margen operativo ligeramente negativo»). No escribas ninguna otra cifra, porcentaje ni monto. No hagas recomendaciones de compra ni venta. Responde en español. Responde solo con el objeto JSON pedido.`;
+Reglas: usa la descripción y las notas recibidas y, para completar, tu conocimiento general del negocio; no inventes cifras. Si mencionas un margen, usa EXACTAMENTE los que vienen en el perfil (si es negativo dilo con palabras, por ejemplo «margen operativo ligeramente negativo»). No escribas ninguna otra cifra, porcentaje ni monto. No hagas recomendaciones de compra ni venta. Responde en español. Responde solo con el objeto JSON pedido.`;
 
 export type EstadoRespuesta = 'cumple' | 'advertencia' | 'sin_datos';
 export interface RespuestasNegocio {
