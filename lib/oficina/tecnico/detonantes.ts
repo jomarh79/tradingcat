@@ -3,7 +3,7 @@ import type { IdSenal, SnapshotTecnico } from './tipos';
 /** Qué señales calculadas por código cuentan para cada uso (contrato v0.4, sección 4; matriz v2).
  *  MACD y figura chartista no se calculan: las confirmas tú. En la salida del PCP tampoco se calcula Koncorde. */
 export const SENALES_POR_USO = {
-  apertura_pcp: ['RSI_SOBREVENTA', 'KONCORDE_BAJO_CERO', 'EMA8_SOBRE_EMA21', 'MOGALEF_BANDA_INFERIOR', 'REBOTE_SMA_100_200', 'REVERSION_ALCISTA_VELAS'],      // PCP-10; v0.70: +rebote en SMA 100/200 y reversión alcista por velas (6 posibles, mínimo 2)
+  apertura_pcp: ['RSI_SOBREVENTA', 'KONCORDE_BAJO_CERO', 'EMA8_SOBRE_EMA21', 'MOGALEF_BANDA_INFERIOR', 'REBOTE_SMA_100_200', 'REVERSION_ALCISTA_VELAS', 'NIVEL_PASADO'],      // PCP-10; v0.70: +rebote en SMA 100/200 y reversión alcista por velas; v0.105 (29-nov): +NIVEL_PASADO, soportes y resistencias (7 posibles, mínimo 2)
   recompra_pcp: ['RSI_SOBREVENTA', 'KONCORDE_BAJO_CERO', 'MOGALEF_BANDA_INFERIOR', 'NIVEL_PASADO'],          // PCP-04; nivel = pivote de mínimo o de máximo (19-oct)
   dca_plp: ['RSI_SOBREVENTA', 'MOGALEF_BANDA_INFERIOR', 'EMA8_SOBRE_EMA21', 'NIVEL_PASADO', 'REBOTE_SMA_100_200'],                    // PLP-03 (22-oct): definición común NIVEL_PASADO (mínimos y máximos, 19-oct); "sobreventa" = RSI ≤ 30 [PROPUESTA]
   salida_pcp: ['RSI_SOBRECOMPRA', 'MOGALEF_BANDA_SUPERIOR', 'RESISTENCIA_PASADA'],                           // PCP-05/06 (19-oct); sin soporte

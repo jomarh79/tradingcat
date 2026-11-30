@@ -411,8 +411,8 @@ describe('refuerzo: contexto y salida del Director, campo por campo', () => {
 
 import { SENALES_POR_USO } from '../tecnico';
 describe('v0.104: señales que cuentan como entrada', () => {
-  it('NIVEL_PASADO cuenta en PMP y en la recompra de PCP, no en la apertura de PCP', () => {
-    expect(SENALES_POR_USO.apertura_pcp).not.toContain('NIVEL_PASADO');
+  it('NIVEL_PASADO cuenta en la apertura de PCP (desde v0.105), en PMP y en la recompra de PCP', () => {
+    expect(SENALES_POR_USO.apertura_pcp).toContain('NIVEL_PASADO');
     expect(SENALES_POR_USO.apertura_pmp).toContain('NIVEL_PASADO');
     expect(SENALES_POR_USO.recompra_pcp).toContain('NIVEL_PASADO');
   });

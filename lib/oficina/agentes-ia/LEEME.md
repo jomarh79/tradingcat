@@ -729,3 +729,8 @@ Decisión de Jaime (28-nov): en PCP y PMP solo se compran empresas grandes y meg
 Caso GOOG/MDB: el texto del Técnico decía «se cumple NIVEL_PASADO» pero el panel «Entrada técnica (PCP)» decía 0 señales. El código tenía razón: la apertura de PCP cuenta 6 señales (RSI, Koncorde, EMA8>EMA21, Mogalef, rebote SMA 100/200, reversión alcista) y NIVEL_PASADO es de la recompra (PCP) y de PMP, no de la apertura de PCP. El Técnico calcula las 7 y la IA las mezclaba.
 - El Orquestador manda al Técnico `senales_que_cuentan` (las del uso de esa operación: `SENALES_POR_USO[apertura_pcp|apertura_pmp|recompra_*]`) y el prompt le dice que solo esas son señales de entrada; las demás son contexto. No cambia ninguna decisión ni el panel.
 - La versión del prompt se queda en `tecnico.p7` (varios tests de versiones anteriores la fijan); el texto sí cambió.
+
+## v0.105 — NIVEL_PASADO cuenta para abrir PCP (30-nov)
+- `apertura_pcp` pasa a 7 señales posibles (mínimo 2): + `NIVEL_PASADO` (soportes y resistencias). PMP ya lo contaba; ahora PCP y PMP coinciden.
+- Definición actual: cierre dentro de ±`nivel_tolerancia_pct` (1.5 %) de un pivote (mínimo o máximo). No exige rebote explícito.
+- Tests actualizados: tecnico.test.ts, tecnico.entrada-pcp-v2.test.ts, validadores.test.ts.

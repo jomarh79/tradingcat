@@ -80,7 +80,7 @@ describe('v0.70: reversión alcista por velas (apertura PCP)', () => {
 describe('v0.70: detonante de apertura PCP con 6 señales posibles y fuerza', () => {
   const sn = (c: Record<string, boolean | null>) => ({ senales: Object.entries(c).map(([id, cumplida]) => ({ id, cumplida, detalle: '' })) }) as unknown as SnapshotTecnico;
   it('incluye las dos señales nuevas; el mínimo sigue siendo 2', () => {
-    expect(SENALES_POR_USO.apertura_pcp).toHaveLength(6);
+    expect(SENALES_POR_USO.apertura_pcp).toHaveLength(7);   // v0.105: +NIVEL_PASADO
     expect(SENALES_POR_USO.apertura_pcp).toContain('REBOTE_SMA_100_200');
     expect(SENALES_POR_USO.apertura_pcp).toContain('REVERSION_ALCISTA_VELAS');
     const d = detonantePara(sn({ REBOTE_SMA_100_200: true }), 'apertura_pcp');
