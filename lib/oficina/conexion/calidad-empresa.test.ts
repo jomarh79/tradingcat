@@ -134,3 +134,20 @@ describe('v0.102: flujo de caja de Webull primero (datos reales de MDB)', () => 
     expect(c.fcf_consistente.estado).toBe('cumple');
   });
 });
+
+describe('v0.103: sin dato de los últimos 12 meses no bloquea; la salud usa Webull', () => {
+  it('5 de 5 años positivos y sin TTM del proveedor: cumple con el aviso en el texto', () => {
+    const c = evaluarCalidadEmpresa({ perfil: perfil(3_000_000), finnhub_reportado: cincoBuenos, fcf_ttm: null, industria: 'Technology', ahora: AHORA });
+    expect(c.fcf_consistente.estado).toBe('cumple');
+    expect(c.fcf_consistente.texto).toContain('12 meses');
+  });
+  it('con TTM negativo sigue incumpliendo aunque falte el dato de otros años', () => {
+    expect(evaluarCalidadEmpresa({ perfil: perfil(50_000), finnhub_reportado: cincoBuenos, fcf_ttm: -1, industria: 'Technology', ahora: AHORA }).fcf_consistente.estado).toBe('incumple');
+  });
+  it('salud financiera: sin flujo de Finnhub, el último año sale del flujo de caja de Webull', async () => {
+    const { evaluarSaludFinanciera } = await import('./salud-financiera');
+    const s = evaluarSaludFinanciera({ income_statement: { ttm: { netIncome: 5 }, annual: [{ fiscalYear: 2025, netIncome: 4 }] }, webull_cash_flow: { annual: [{ fiscalYear: 2024, fcf: 3 }, { fiscalYear: 2025, fcf: 7 }] } });
+    expect(s.flujo_caja).toMatchObject({ estado: 'positivo', anual: 7, fy: 'fy2025' });
+    expect(s.resumen).toBe('solida');
+  });
+});

@@ -55,7 +55,7 @@ function medirGanancias(income: unknown): Medida {
 }
 
 /** Flujo de caja libre: TTM de stock/metric de Finnhub y último año fiscal (operativo − compra de propiedad, planta y equipo del reporte anual; si falta, el anual de stock/metric). */
-function medirFlujo(reportado: unknown, metric: unknown, avisos: string[]): Medida {
+function medirFlujo(reportado: unknown, metric: unknown, avisos: string[], webull?: unknown): Medida {
   const m = objeto(objeto(metric)?.['metric']);
   const ttm = m === null ? null : num(m['freeCashFlowTTM']);
   let anual: number | null = null;
@@ -72,16 +72,24 @@ function medirFlujo(reportado: unknown, metric: unknown, avisos: string[]): Medi
     const a = num(m['freeCashFlowAnnual']);
     if (a !== null) { anual = a; fy = 'anual (proveedor)'; }
   }
+  // v0.103: si Finnhub no trae el último año fiscal, el flujo de caja libre anual de Webull (/api/webull/cash-flow: cfo + capex) lo completa
+  if (anual === null) {
+    const filas = (Array.isArray(objeto(webull)?.['annual']) ? (objeto(webull)!['annual'] as unknown[]) : []).map(objeto)
+      .filter((x): x is Record<string, unknown> => x !== null && num(x['fiscalYear']) !== null && num(x['fcf']) !== null)
+      .sort((a, b) => (num(a['fiscalYear']) as number) - (num(b['fiscalYear']) as number));
+    const u = filas.at(-1);
+    if (u !== undefined) { anual = num(u['fcf']); fy = `fy${String(u['fiscalYear'])}`; }
+  }
   return { estado: estadoDe([ttm, anual]), ttm, anual, fy };
 }
 
 const FRASE: Record<EstadoMedida, string> = { positivo: 'positivo', negativo: 'negativo', mixto: 'mixto (TTM y último año no coinciden)', sin_datos: 'sin datos' };
 
 /** `obligatoria` = PMP al abrir (el Motor bloquea si no es sólida); en PCP es solo informativa. */
-export function evaluarSaludFinanciera(fuentes: { income_statement?: unknown; finnhub_reportado?: unknown; finnhub_metric?: unknown }, opciones: { obligatoria?: boolean; industria?: string | null } = {}): SaludFinanciera {
+export function evaluarSaludFinanciera(fuentes: { income_statement?: unknown; finnhub_reportado?: unknown; finnhub_metric?: unknown; webull_cash_flow?: unknown }, opciones: { obligatoria?: boolean; industria?: string | null } = {}): SaludFinanciera {
   const avisos: string[] = [];
   const ganancias = medirGanancias(fuentes.income_statement);
-  const flujo_caja = medirFlujo(fuentes.finnhub_reportado, fuentes.finnhub_metric, avisos);
+  const flujo_caja = medirFlujo(fuentes.finnhub_reportado, fuentes.finnhub_metric, avisos, fuentes.webull_cash_flow);
   const industria = opciones.industria ?? null;
   const financiera = esIndustriaFinanciera(industria);
   // Financiera: solo cuentan las ganancias (el flujo de caja se muestra pero no se evalúa).

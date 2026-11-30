@@ -126,8 +126,11 @@ export function evaluarCalidadEmpresa(e: EntradaCalidad): CalidadEmpresa {
     const maxPosibles = positivos + faltan;
     if (ttm !== null && ttm <= 0) fcf_regla = { estado: 'incumple', texto: `El flujo de caja libre de los últimos 12 meses no es positivo: no hay compra.` };
     else if (maxPosibles < ANIOS_FCF_POSITIVOS_MIN) fcf_regla = { estado: 'incumple', texto: `Flujo de caja libre positivo en ${positivos} de ${ultimos.length} años leídos; se exigen ${ANIOS_FCF_POSITIVOS_MIN} de ${ANIOS_FCF}: no hay compra.` };
-    else if (faltan > 0 || ttm === null) {
-      fcf_regla = { estado: 'sin_datos', texto: `No hay datos suficientes para confirmar el flujo de caja libre (${ultimos.length} de ${ANIOS_FCF} años${ttm === null ? ', sin TTM' : ''}).` };
+    else if (faltan > 0) {
+      fcf_regla = { estado: 'sin_datos', texto: `No hay datos suficientes para confirmar el flujo de caja libre (${ultimos.length} de ${ANIOS_FCF} años).` };
+    } else if (ttm === null) {
+      // 4 de 5 años positivos y el proveedor no trae los últimos 12 meses: no bloquea (igual que la salud financiera desde v0.82), queda dicho en el texto
+      fcf_regla = { estado: 'cumple', texto: `Flujo de caja libre positivo en ${positivos} de los últimos ${ANIOS_FCF} años. No hay dato de los últimos 12 meses en el proveedor: revísalo a mano.` };
     } else fcf_regla = { estado: 'cumple', texto: `Flujo de caja libre positivo en ${positivos} de los últimos ${ANIOS_FCF} años y en los últimos 12 meses.` };
   }
 

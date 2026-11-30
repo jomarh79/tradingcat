@@ -135,9 +135,6 @@ export async function ejecutarAnalisisGuardado(cliente: ClienteGuardado, deps: D
     if (typeof ind === 'string' && ind.trim() !== '') industria = ind.trim();
     else aviso_industria = `no se pudo leer el sector de la empresa (${pf.ok ? 'sin industria' : pf.motivo}); se aplica la regla general de flujo de caja libre`;
   }
-  const salud_financiera = portafolio === 'PCP' || portafolio === 'PMP' ? evaluarSaludFinanciera(resto, { obligatoria: portafolio === 'PMP', industria }) : undefined;
-  // v0.99: filtro de calidad (tamaño, historial en bolsa, flujo de caja libre consistente, crecimiento autofinanciado) en PCP y PMP
-  const historial_velas_anios = velas.ok && velas.velas.diarias.length > 1 ? (velas.velas.diarias[velas.velas.diarias.length - 1]!.time - velas.velas.diarias[0]!.time) / (365.25 * 86400) : null;
   // v0.102: Webull primero para el flujo de caja anual (hasta 10 años) y el perfil de la empresa (descripción del negocio). Si fallan, Finnhub / lo que ya había.
   const cabeceraWebull = { Accept: 'application/json', Authorization: datosDeps.authorization };
   let webull_cash_flow: unknown = null;
@@ -152,6 +149,9 @@ export async function ejecutarAnalisisGuardado(cliente: ClienteGuardado, deps: D
     else avisos_webull.push(`flujo de caja de Webull no disponible (${cfw.ok ? 'respuesta sin success' : cfw.motivo}); se usa Finnhub`);
     if (pfw.ok && typeof pfw.json === 'object' && pfw.json !== null && (pfw.json as Record<string, unknown>)['success'] === true) webull_perfil = pfw.json;
   }
+  const salud_financiera = portafolio === 'PCP' || portafolio === 'PMP' ? evaluarSaludFinanciera({ ...resto, webull_cash_flow }, { obligatoria: portafolio === 'PMP', industria }) : undefined;
+  // v0.99: filtro de calidad (tamaño, historial en bolsa, flujo de caja libre consistente, crecimiento autofinanciado) en PCP y PMP
+  const historial_velas_anios = velas.ok && velas.velas.diarias.length > 1 ? (velas.velas.diarias[velas.velas.diarias.length - 1]!.time - velas.velas.diarias[0]!.time) / (365.25 * 86400) : null;
   const calidad_empresa_base = portafolio === 'PCP' || portafolio === 'PMP'
     ? evaluarCalidadEmpresa({ perfil: perfil_finnhub, finnhub_reportado: (resto as Record<string, unknown>)['finnhub_reportado'], webull_cash_flow, fcf_ttm: salud_financiera?.flujo_caja.ttm ?? null, industria, historial_velas_anios: Number.isFinite(historial_velas_anios) ? historial_velas_anios : null, ahora: deps.ahora() })
     : undefined;

@@ -717,3 +717,9 @@ Decisión de Jaime (28-nov): en PCP y PMP solo se compran empresas grandes y meg
 - Preguntas 1 y 2 reciben la descripción oficial del negocio y las industrias de Webull, además del nombre, tus Notas y los márgenes.
 - El perfil de Webull NO trae capitalización ni fecha de salida a bolsa (`establish_date` es la fundación): el tamaño y el historial siguen saliendo de Finnhub.
 - Se borró la ruta temporal `app/api/webull/probe/route.ts` (si la copiaste, bórrala).
+
+## v0.103 — Auditor solo si falla, y flujo de caja sin TTM
+
+- /oficina: la sección «Reglas del Auditor» solo aparece si alguna regla NO se cumple (incumple o no evaluable); si todas cumplen (o están delegadas / no aplican) no se muestra. Si el Auditor no dejó resultados, sí avisa.
+- Pregunta 3: si el proveedor no trae el flujo de caja de los últimos 12 meses y los años fiscales cumplen (4 de 5), ahora CUMPLE con una nota en el texto, en vez de «sin datos» (caso GOOG). Un TTM negativo sigue bloqueando.
+- Salud financiera: si Finnhub no trae el último año de flujo de caja libre, lo completa el de Webull (`/api/webull/cash-flow`).

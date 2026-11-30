@@ -264,24 +264,25 @@ export default function OficinaPage() {
             ))}
         </Seccion>
 
-        <Seccion titulo="Reglas del Auditor">
-          {d.reglas_auditor.length === 0
-            ? <Vacio texto="El Auditor no dejó resultados guardados para esta corrida." />
-            : d.reglas_auditor.filter(r => r.resultado !== 'no_aplica').map((r, i) => (
-              <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginBottom: 6, fontSize: 12 }}>
-                <span style={{ width: 62, flexShrink: 0, fontWeight: 800, color: '#ddd' }}>{r.codigo}</span>
-                <span style={{ width: 82, flexShrink: 0 }}><Badge texto={etiqueta(r.resultado).toUpperCase()} color={COLOR_REGLA[r.resultado] ?? '#888'} /></span>
-                <span style={{ color: '#999', minWidth: 0, wordBreak: 'break-word' }}>{r.detalle}</span>
-              </div>
-            ))}
-          {/* v0.62: las reglas que no aplican a esta corrida no se listan (la lista salía muy larga); solo queda el conteo, plegado */}
-          {d.reglas_auditor.some(r => r.resultado === 'no_aplica') && (
-            <details style={{ marginTop: 6, fontSize: 11, color: '#555' }}>
-              <summary style={{ cursor: 'pointer' }}>{d.reglas_auditor.filter(r => r.resultado === 'no_aplica').length} reglas no aplican a esta corrida</summary>
-              <div style={{ marginTop: 4 }}>{d.reglas_auditor.filter(r => r.resultado === 'no_aplica').map(r => r.codigo).join(', ')}</div>
-            </details>
-          )}
-        </Seccion>
+        {/* v0.103: las reglas del Auditor solo se muestran si alguna NO se cumple (incumple, no evaluable...). Si todas cumplen, la sección no aparece. */}
+        {(() => {
+          const OK = ['cumple', 'no_aplica', 'delegada', 'informativo']
+          const problemas = d.reglas_auditor.filter(r => !OK.includes(r.resultado))
+          if (d.reglas_auditor.length > 0 && problemas.length === 0) return null
+          return (
+            <Seccion titulo="Reglas del Auditor (no cumplidas)">
+              {d.reglas_auditor.length === 0
+                ? <Vacio texto="El Auditor no dejó resultados guardados para esta corrida." />
+                : problemas.map((r, i) => (
+                  <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginBottom: 6, fontSize: 12 }}>
+                    <span style={{ width: 62, flexShrink: 0, fontWeight: 800, color: '#ddd' }}>{r.codigo}</span>
+                    <span style={{ width: 82, flexShrink: 0 }}><Badge texto={etiqueta(r.resultado).toUpperCase()} color={COLOR_REGLA[r.resultado] ?? '#888'} /></span>
+                    <span style={{ color: '#999', minWidth: 0, wordBreak: 'break-word' }}>{r.detalle}</span>
+                  </div>
+                ))}
+            </Seccion>
+          )
+        })()}
 
         <Seccion titulo="Agentes">
           {d.agentes.length === 0 && <Vacio texto="Sin agentes registrados." />}
