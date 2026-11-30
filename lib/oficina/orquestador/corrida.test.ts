@@ -555,6 +555,44 @@ describe('salida del PCP', () => {
     expect(r.entrada_motor.salida!.exigida).toBeNull();
     expect(r.fila_historial.referencias).toMatchObject({ salida_pcp: { zona_recompra: true, recompras_restantes: 2 } });
   });
+  // v0.106: las 4 preguntas también mandan en la salida de PCP y PMP
+  const calidadOk = { fcf_consistente: { estado: 'cumple', texto: 'ok' }, autofinanciado: { estado: 'cumple', texto: 'ok' } };
+  const negocioOk = { como_gana_dinero: { estado: 'cumple', texto: 'ok' }, ventaja_competitiva: { estado: 'cumple', existe: 'si', texto: 'ok' } };
+  const posCalidad = (calidad: unknown, negocio: unknown, extra: Partial<DatosCongelados> = {}) => posPcp({ velas: velas(baja), calidad_empresa: calidad, preguntas_negocio: negocio, ...extra } as Partial<DatosCongelados>);
+  it('v0.106: las 4 preguntas cumplen: no hay salida por calidad', async () => {
+    const r = corrida(await ejecutarCorrida(solPcp(), posCalidad(calidadOk, negocioOk), puertos().p));
+    expect(r.entrada_motor.salida!.exigida).toBeNull();
+    expect(r.fila_historial.referencias).not.toHaveProperty('salida_por_preguntas');
+  });
+  it('v0.106: flujo de caja libre que incumple (P3): VENDER, planear la salida total', async () => {
+    const r = corrida(await ejecutarCorrida(solPcp(), posCalidad({ ...calidadOk, fcf_consistente: { estado: 'incumple', texto: 'FCF positivo en 2 de 5' } }, negocioOk), puertos().p));
+    expect(r.entrada_motor.salida!.exigida).toMatchObject({ decision: 'VENDER', regla: 'PCP-CALIDAD-SALIDA' });
+    expect(r.salida_motor.decision).toBe('VENDER');
+    expect(r.fila_historial.referencias).toMatchObject({ salida_por_preguntas: [expect.stringContaining('3. ¿Flujo de caja libre')] });
+  });
+  it('v0.106: P2 «no» o P4 no autofinanciada también disparan; «dudosa» no', async () => {
+    const p2no = corrida(await ejecutarCorrida(solPcp(), posCalidad(calidadOk, { ...negocioOk, ventaja_competitiva: { estado: 'advertencia', existe: 'no', texto: 'No tiene' } }), puertos().p));
+    expect(p2no.salida_motor.decision).toBe('VENDER');
+    const p4 = corrida(await ejecutarCorrida(solPcp(), posCalidad({ ...calidadOk, autofinanciado: { estado: 'advertencia', texto: 'depende de deuda' } }, negocioOk), puertos().p));
+    expect(p4.salida_motor.decision).toBe('VENDER');
+    const dudosa = corrida(await ejecutarCorrida(solPcp(), posCalidad(calidadOk, { ...negocioOk, ventaja_competitiva: { estado: 'advertencia', existe: 'dudosa', texto: 'dudosa' } }), puertos().p));
+    expect(dudosa.salida_motor.decision).not.toBe('VENDER');
+  });
+  it('v0.106: «sin datos» (o la IA sin responder) nunca dispara la salida', async () => {
+    const sin = { como_gana_dinero: { estado: 'sin_datos', texto: '' }, ventaja_competitiva: { estado: 'sin_datos', existe: null, texto: '' } };
+    const r = corrida(await ejecutarCorrida(solPcp(), posCalidad({ fcf_consistente: { estado: 'sin_datos', texto: '' }, autofinanciado: { estado: 'sin_datos', texto: '' } }, sin), puertos().p));
+    expect(r.entrada_motor.salida!.exigida).toBeNull();
+    const nula = corrida(await ejecutarCorrida(solPcp(), posCalidad(calidadOk, null), puertos().p));
+    expect(nula.entrada_motor.salida!.exigida).toBeNull();
+  });
+  it('v0.106: la IA se llama una sola vez (antes del Motor) y su respuesta queda en referencias', async () => {
+    let llamadas = 0;
+    const thunk = async () => { llamadas++; return { ...negocioOk, ventaja_competitiva: { estado: 'advertencia', existe: 'no', texto: 'No tiene' } }; };
+    const r = corrida(await ejecutarCorrida(solPcp(), posCalidad(calidadOk, thunk), puertos().p));
+    expect(llamadas).toBe(1);
+    expect(r.salida_motor.decision).toBe('VENDER');
+    expect(r.fila_historial.referencias).toMatchObject({ preguntas_negocio: { ventaja_competitiva: { existe: 'no' } } });
+  });
   it('señal de salida no evaluable (null): no se evalúa la salida, no se supone false y se declara', async () => {
     const r = corrida(await ejecutarCorrida(solPcp(), posPcp({ velas: null }), puertos().p));
     expect(r.entrada_motor.salida).toBeUndefined();

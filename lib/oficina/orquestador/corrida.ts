@@ -41,6 +41,7 @@ import { MOTIVO_PORTAFOLIO_SIN_REGLAS, normalizarCodigoPortafolio, validarSolici
 import type { SolicitudNormalizada } from './solicitud';
 import type { Candle } from '../tecnico';
 import { SENALES_POR_USO } from '../tecnico';
+import { incumplenPreguntasSalida } from '../conexion/calidad-empresa';
 import type { DatosWatchlist } from '../conexion/watchlist-datos';
 import { proponerFichaPmp } from '../conexion/ficha-propuesta';
 import type { DatosFichaExtra } from '../conexion/ficha-propuesta';
@@ -620,6 +621,20 @@ export async function ejecutarCorrida(
     }
   }
 
+  // v0.106: las 4 preguntas también mandan en la SALIDA de PCP y PMP: un NO claro en cualquiera = planear la salida total (decisión VENDER; sin venta automática, la ejecutas tú).
+  // Las respuestas de la IA (1 y 2) se piden aquí, antes del Motor, solo en la posición abierta; en las demás corridas se piden al final como antes.
+  let preguntas_negocio_pedidas = false; let preguntas_negocio_previas: unknown;
+  let salida_por_preguntas: string[] = [];
+  if ((portafolio === 'PCP' || portafolio === 'PMP') && tipo === 'posicion_abierta' && datos.calidad_empresa !== undefined) {
+    preguntas_negocio_previas = typeof datos.preguntas_negocio === 'function' ? await (datos.preguntas_negocio as () => Promise<unknown>)().catch(() => null) : datos.preguntas_negocio;
+    preguntas_negocio_pedidas = true;
+    salida_por_preguntas = incumplenPreguntasSalida(datos.calidad_empresa, preguntas_negocio_previas);
+    const yaVende = (salida?.exigida ?? null)?.decision === 'VENDER';
+    if (salida_por_preguntas.length > 0 && !yaVende) {
+      salida = { ...(salida ?? {}), exigida: { decision: 'VENDER', regla: `${portafolio}-CALIDAD-SALIDA`, detalle: `Planear la salida total (100%): ${salida_por_preguntas.join(' | ')}. Es un plan, no una venta automática.` } };
+    }
+  }
+
   // v0.87/v0.88: recompra de PMP (10 USD) y de PLP (5 USD): el cierre en o bajo el stop O una señal de recompra. En la posición abierta solo avisa; en la evaluación de recompra manda como detonante.
   let recompra_pmp: ResultadoRecompraPMP | null = null;
   const stopRecompra = portafolio === 'PMP' ? datos.salida_pmp?.stop : portafolio === 'PLP' ? datos.recompra_plp?.stop : undefined;
@@ -670,7 +685,7 @@ export async function ejecutarCorrida(
 
   const finalizada_at = puertos.ahora();
   // v0.100: las respuestas de la IA a las preguntas 1 y 2 se piden al FINAL (después de los analistas y del Director): así no se llama a ningún modelo si algo falló antes. Si falla, solo no aparecen.
-  const preguntas_negocio_listas: unknown = typeof datos.preguntas_negocio === 'function' ? await (datos.preguntas_negocio as () => Promise<unknown>)().catch(() => null) : datos.preguntas_negocio;
+  const preguntas_negocio_listas: unknown = preguntas_negocio_pedidas ? preguntas_negocio_previas : typeof datos.preguntas_negocio === 'function' ? await (datos.preguntas_negocio as () => Promise<unknown>)().catch(() => null) : datos.preguntas_negocio;
   const referencias: Record<string, unknown> = {
     posicion: `${sol.ticker}:${portafolio}`,
     autorizacion_usuario: null,
@@ -680,6 +695,7 @@ export async function ejecutarCorrida(
     ...(aporte !== null && aporte.modo !== null ? { aporte_modo: aporte.modo } : {}),
     ...(datos.sustitucion_autorizada ? { autorizacion_sustitucion: datos.sustitucion_autorizada } : {}),
     ...(salida_pmp !== null ? { salida_pmp } : {}),
+    ...(salida_por_preguntas.length > 0 ? { salida_por_preguntas } : {}),
     ...(salida_pcp !== null ? { salida_pcp } : {}),
     ...(datos.comparacion_pares !== undefined && datos.comparacion_pares !== null ? { comparacion_pares: datos.comparacion_pares } : {}),
     ...(datos.riesgo_pais !== undefined && datos.riesgo_pais !== null ? { riesgo_pais: datos.riesgo_pais } : {}),

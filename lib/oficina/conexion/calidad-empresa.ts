@@ -159,3 +159,18 @@ export function bloqueosCalidad(c: CalidadEmpresa): { incumple: string[]; sin_da
   return { incumple: reglas.filter(([, r]) => r.estado === 'incumple').map(([n, r]) => `${n}: ${r.texto}`), // El flujo de caja libre sin datos NO bloquea (igual que la salud financiera desde v0.82: queda como aviso); tamaño e historial sin datos sí impiden confirmar.
     sin_datos: reglas.filter(([n, r]) => n !== 'flujo de caja libre consistente' && r.estado === 'sin_datos').map(([n]) => n) };
 }
+
+/** v0.106 (decisión de Jaime, 30-nov): en la SALIDA de PCP y PMP se vuelven a hacer las 4 preguntas; si alguna sale con un NO claro, se planea la salida total.
+ *  NO claro = P1 la IA no pudo explicar de dónde sale el dinero; P2 «no» tiene ventaja competitiva (la «dudosa» no cuenta); P3 flujo de caja libre que incumple; P4 crecimiento no autofinanciado.
+ *  «Sin datos» (o la IA sin responder) NUNCA dispara la salida. Solo lectura de objetos ya calculados; no llama a nada. */
+export function incumplenPreguntasSalida(calidad: unknown, negocio: unknown): string[] {
+  const o = (x: unknown): Record<string, unknown> | null => (typeof x === 'object' && x !== null ? (x as Record<string, unknown>) : null);
+  const c = o(calidad); const n = o(negocio);
+  const out: string[] = [];
+  const texto = (r: Record<string, unknown> | null): string => (typeof r?.['texto'] === 'string' ? (r['texto'] as string) : '');
+  const p1 = o(n?.['como_gana_dinero']); if (p1?.['estado'] === 'advertencia') out.push(`1. ¿Cómo gana dinero?: ${texto(p1)}`);
+  const p2 = o(n?.['ventaja_competitiva']); if (p2?.['estado'] === 'advertencia' && p2['existe'] === 'no') out.push(`2. ¿Ventaja competitiva real?: ${texto(p2)}`);
+  const p3 = o(c?.['fcf_consistente']); if (p3?.['estado'] === 'incumple') out.push(`3. ¿Flujo de caja libre consistente?: ${texto(p3)}`);
+  const p4 = o(c?.['autofinanciado']); if (p4?.['estado'] === 'advertencia') out.push(`4. ¿Crecimiento autofinanciado?: ${texto(p4)}`);
+  return out;
+}

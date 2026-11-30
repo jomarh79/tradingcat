@@ -734,3 +734,9 @@ Caso GOOG/MDB: el texto del Técnico decía «se cumple NIVEL_PASADO» pero el p
 - `apertura_pcp` pasa a 7 señales posibles (mínimo 2): + `NIVEL_PASADO` (soportes y resistencias). PMP ya lo contaba; ahora PCP y PMP coinciden.
 - Definición actual: cierre dentro de ±`nivel_tolerancia_pct` (1.5 %) de un pivote (mínimo o máximo). No exige rebote explícito.
 - Tests actualizados: tecnico.test.ts, tecnico.entrada-pcp-v2.test.ts, validadores.test.ts.
+
+## v0.106 — Las 4 preguntas también mandan en la SALIDA de PCP y PMP (30-nov)
+- Posición abierta de PCP/PMP: se repiten las 4 preguntas. Un NO claro en cualquiera → decisión `VENDER` con regla `PCP-CALIDAD-SALIDA` / `PMP-CALIDAD-SALIDA` («planear la salida total»); no hay venta automática, queda pendiente de tu autorización. Reemplaza una salida parcial (REDUCIR) si la había.
+- NO claro = P1 la IA no puede explicar el negocio; P2 «no» hay ventaja (la «dudosa» no cuenta); P3 FCF incumple; P4 no autofinanciado. «Sin datos» o IA sin respuesta nunca dispara la salida.
+- `incumplenPreguntasSalida` (conexion/calidad-empresa.ts); en corrida.ts la IA de P1/P2 se pide antes del Motor solo en posición abierta; `referencias.salida_por_preguntas` lista los motivos.
+- Tests: calidad-salida.test.ts y 5 casos en corrida.test.ts.
