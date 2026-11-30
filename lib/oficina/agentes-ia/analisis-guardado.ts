@@ -127,7 +127,9 @@ export async function ejecutarAnalisisGuardado(cliente: ClienteGuardado, deps: D
   let aviso_industria: string | null = null;
   let pais_codigo: unknown = null;
   let perfil_finnhub: unknown = null;
-  if (portafolio === 'PCP' || portafolio === 'PMP') {
+  // v0.107: PLP también responde las 4 preguntas, pero solo para evaluar su venta (no en recompras)
+  const quiereCalidad = portafolio === 'PCP' || portafolio === 'PMP' || (portafolio === 'PLP' && v.cuerpo.evaluacion !== 'recompra');
+  if (quiereCalidad) {
     const pf = await leer(datosDeps, `${FINNHUB_URL_BASE}/stock/profile2?symbol=${encodeURIComponent(ticker)}`, { Accept: 'application/json', [FINNHUB_CABECERA_CLAVE]: datosDeps.finnhub_key });
     const ind = pf.ok && typeof pf.json === 'object' && pf.json !== null ? (pf.json as Record<string, unknown>)['finnhubIndustry'] : undefined;
     perfil_finnhub = pf.ok ? pf.json : null;
@@ -140,7 +142,7 @@ export async function ejecutarAnalisisGuardado(cliente: ClienteGuardado, deps: D
   let webull_cash_flow: unknown = null;
   let webull_perfil: unknown = null;
   const avisos_webull: string[] = [];
-  if (portafolio === 'PCP' || portafolio === 'PMP') {
+  if (quiereCalidad) {
     const [cfw, pfw] = await Promise.all([
       leer(datosDeps, `${datosDeps.origen}/api/webull/cash-flow?symbol=${encodeURIComponent(ticker)}`, cabeceraWebull),
       leer(datosDeps, `${datosDeps.origen}/api/webull/company-profile?symbol=${encodeURIComponent(ticker)}`, cabeceraWebull),
@@ -152,7 +154,7 @@ export async function ejecutarAnalisisGuardado(cliente: ClienteGuardado, deps: D
   const salud_financiera = portafolio === 'PCP' || portafolio === 'PMP' ? evaluarSaludFinanciera({ ...resto, webull_cash_flow }, { obligatoria: portafolio === 'PMP', industria }) : undefined;
   // v0.99: filtro de calidad (tamaño, historial en bolsa, flujo de caja libre consistente, crecimiento autofinanciado) en PCP y PMP
   const historial_velas_anios = velas.ok && velas.velas.diarias.length > 1 ? (velas.velas.diarias[velas.velas.diarias.length - 1]!.time - velas.velas.diarias[0]!.time) / (365.25 * 86400) : null;
-  const calidad_empresa_base = portafolio === 'PCP' || portafolio === 'PMP'
+  const calidad_empresa_base = quiereCalidad
     ? evaluarCalidadEmpresa({ perfil: perfil_finnhub, finnhub_reportado: (resto as Record<string, unknown>)['finnhub_reportado'], webull_cash_flow, fcf_ttm: salud_financiera?.flujo_caja.ttm ?? null, industria, historial_velas_anios: Number.isFinite(historial_velas_anios) ? historial_velas_anios : null, ahora: deps.ahora() })
     : undefined;
   const calidad_empresa = calidad_empresa_base === undefined ? undefined : { ...calidad_empresa_base, avisos: [...avisos_webull, ...calidad_empresa_base.avisos] };
@@ -211,7 +213,7 @@ export async function ejecutarAnalisisGuardado(cliente: ClienteGuardado, deps: D
   // v0.100: preguntas 1 (cómo gana dinero) y 2 (ventaja competitiva) de PCP y PMP, respondidas por la IA con el perfil de la empresa. Solo advierte; nunca bloquea.
   // No se piden en recompras. Si la IA falla queda «sin datos» con un aviso.
   let preguntas_negocio: (() => Promise<Awaited<ReturnType<typeof responderPreguntasNegocio>>>) | undefined;
-  if ((portafolio === 'PCP' || portafolio === 'PMP') && !es_recompra) {
+  if ((portafolio === 'PCP' || portafolio === 'PMP' || (portafolio === 'PLP' && posicion_existe)) && !es_recompra) {
     const perfilObj = typeof perfil_finnhub === 'object' && perfil_finnhub !== null ? (perfil_finnhub as Record<string, unknown>) : {};
     const ttmObj = (() => { const inc = (resto as Record<string, unknown>)['income_statement']; const t = typeof inc === 'object' && inc !== null ? (inc as Record<string, unknown>)['ttm'] : null; return typeof t === 'object' && t !== null ? (t as Record<string, unknown>) : {}; })();
     const rev = typeof ttmObj['revenue'] === 'number' ? ttmObj['revenue'] : null;

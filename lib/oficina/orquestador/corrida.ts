@@ -625,7 +625,7 @@ export async function ejecutarCorrida(
   // Las respuestas de la IA (1 y 2) se piden aquí, antes del Motor, solo en la posición abierta; en las demás corridas se piden al final como antes.
   let preguntas_negocio_pedidas = false; let preguntas_negocio_previas: unknown;
   let salida_por_preguntas: string[] = [];
-  if ((portafolio === 'PCP' || portafolio === 'PMP') && tipo === 'posicion_abierta' && datos.calidad_empresa !== undefined) {
+  if ((portafolio === 'PCP' || portafolio === 'PMP' || portafolio === 'PLP') && tipo === 'posicion_abierta' && datos.calidad_empresa !== undefined) {
     preguntas_negocio_previas = typeof datos.preguntas_negocio === 'function' ? await (datos.preguntas_negocio as () => Promise<unknown>)().catch(() => null) : datos.preguntas_negocio;
     preguntas_negocio_pedidas = true;
     salida_por_preguntas = incumplenPreguntasSalida(datos.calidad_empresa, preguntas_negocio_previas);
@@ -713,8 +713,8 @@ export async function ejecutarCorrida(
         };
       })() } : {}),
     ...((portafolio === 'PCP' || portafolio === 'PMP') && typeof datos.salud_financiera === 'object' && datos.salud_financiera !== null ? { salud_financiera: datos.salud_financiera } : {}),
-    ...((portafolio === 'PCP' || portafolio === 'PMP') && typeof datos.calidad_empresa === 'object' && datos.calidad_empresa !== null ? { calidad_empresa: datos.calidad_empresa } : {}),
-    ...((portafolio === 'PCP' || portafolio === 'PMP') && typeof preguntas_negocio_listas === 'object' && preguntas_negocio_listas !== null ? { preguntas_negocio: preguntas_negocio_listas } : {}),
+    ...((portafolio === 'PCP' || portafolio === 'PMP' || (portafolio === 'PLP' && tipo === 'posicion_abierta')) && typeof datos.calidad_empresa === 'object' && datos.calidad_empresa !== null ? { calidad_empresa: datos.calidad_empresa } : {}),
+    ...((portafolio === 'PCP' || portafolio === 'PMP' || (portafolio === 'PLP' && tipo === 'posicion_abierta')) && typeof preguntas_negocio_listas === 'object' && preguntas_negocio_listas !== null ? { preguntas_negocio: preguntas_negocio_listas } : {}),
     // v0.63: el cálculo de valuación por código (P/E, EPS, precio objetivo, ganancia anualizada) queda en la corrida para poder verlo y cotejarlo en /oficina
     ...(typeof datos.valuacion_modelo === 'object' && datos.valuacion_modelo !== null ? { valuacion_modelo: datos.valuacion_modelo } : {}),
     // v0.36: borrador de la ficha de PMP-09 (no cuenta hasta que el usuario lo apruebe); se arma solo con velas y watchlist ya leídas

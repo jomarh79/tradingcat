@@ -585,6 +585,14 @@ describe('salida del PCP', () => {
     const nula = corrida(await ejecutarCorrida(solPcp(), posCalidad(calidadOk, null), puertos().p));
     expect(nula.entrada_motor.salida!.exigida).toBeNull();
   });
+  it('v0.107: PLP posición abierta: un NO claro también planea la salida total (PLP-CALIDAD-SALIDA)', async () => {
+    const malo = { ...calidadOk, fcf_consistente: { estado: 'incumple', texto: 'FCF positivo en 2 de 5' } };
+    const r = corrida(await ejecutarCorrida(sol({ portafolio_codigo: 'PLP', tipo_evaluacion: 'posicion_abierta' }), posCalidad(malo, negocioOk, { salida_pcp: undefined }), puertos().p));
+    expect(r.entrada_motor.salida!.exigida).toMatchObject({ decision: 'VENDER', regla: 'PLP-CALIDAD-SALIDA' });
+    expect(r.fila_historial.referencias).toMatchObject({ salida_por_preguntas: [expect.stringContaining('3.')] });
+    const ok = corrida(await ejecutarCorrida(sol({ portafolio_codigo: 'PLP', tipo_evaluacion: 'posicion_abierta' }), posCalidad(calidadOk, negocioOk, { salida_pcp: undefined }), puertos().p));
+    expect(ok.salida_motor.decision).not.toBe('VENDER');
+  });
   it('v0.106: la IA se llama una sola vez (antes del Motor) y su respuesta queda en referencias', async () => {
     let llamadas = 0;
     const thunk = async () => { llamadas++; return { ...negocioOk, ventaja_competitiva: { estado: 'advertencia', existe: 'no', texto: 'No tiene' } }; };

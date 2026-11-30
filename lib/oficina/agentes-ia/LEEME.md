@@ -740,3 +740,8 @@ Caso GOOG/MDB: el texto del Técnico decía «se cumple NIVEL_PASADO» pero el p
 - NO claro = P1 la IA no puede explicar el negocio; P2 «no» hay ventaja (la «dudosa» no cuenta); P3 FCF incumple; P4 no autofinanciado. «Sin datos» o IA sin respuesta nunca dispara la salida.
 - `incumplenPreguntasSalida` (conexion/calidad-empresa.ts); en corrida.ts la IA de P1/P2 se pide antes del Motor solo en posición abierta; `referencias.salida_por_preguntas` lista los motivos.
 - Tests: calidad-salida.test.ts y 5 casos en corrida.test.ts.
+
+## v0.107 — Las 4 preguntas en la venta también para PLP (30-nov)
+- PLP con posición abierta: mismas 4 preguntas y misma regla que PCP/PMP (un NO claro → `VENDER`, regla `PLP-CALIDAD-SALIDA`, plan de salida total pendiente de autorización). Solo en posición abierta: las recompras de PLP no lo leen ni llaman a la IA.
+- analisis-guardado.ts: `quiereCalidad` (PCP, PMP, o PLP que no sea recompra) lee perfil, Webull cash-flow/company-profile y calcula calidad; corrida.ts amplía el bloque de v0.106 y los passthrough a PLP abierta. La compra/entrada de PLP no cambia (el filtro de compra sigue solo en PCP y PMP).
+- Test: 1 caso PLP en corrida.test.ts.
