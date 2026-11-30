@@ -40,6 +40,7 @@ import type { RachaRegistrada } from './racha';
 import { MOTIVO_PORTAFOLIO_SIN_REGLAS, normalizarCodigoPortafolio, validarSolicitud } from './solicitud';
 import type { SolicitudNormalizada } from './solicitud';
 import type { Candle } from '../tecnico';
+import { SENALES_POR_USO } from '../tecnico';
 import type { DatosWatchlist } from '../conexion/watchlist-datos';
 import { proponerFichaPmp } from '../conexion/ficha-propuesta';
 import type { DatosFichaExtra } from '../conexion/ficha-propuesta';
@@ -531,7 +532,10 @@ export async function ejecutarCorrida(
     const sobreDe = (a: Agente): unknown => {
       const base = datos.sobres[a];
       if (a !== 'tecnico' || tecnico === null) return base;
-      const extra = { tecnico_codigo: { estado: tecnico.estado, snapshot: tecnico.snapshot, detonantes: tecnico.detonantes, descartes: tecnico.descartes, motivos: tecnico.motivos } };
+      // v0.104: qué señales cuentan como ENTRADA en esta operación (cada portafolio/tipo tiene las suyas: NIVEL_PASADO cuenta en la recompra y en PMP, no en la apertura de PCP).
+      // Se le dice al modelo para que su texto no llame «cumplida» a una señal que el panel de código no cuenta.
+      const usoCaso = USO_MOMENTO_POR_CASO[`${portafolio}:${tipo}`];
+      const extra = { tecnico_codigo: { estado: tecnico.estado, snapshot: tecnico.snapshot, detonantes: tecnico.detonantes, descartes: tecnico.descartes, motivos: tecnico.motivos }, ...(usoCaso !== undefined ? { senales_que_cuentan: [...SENALES_POR_USO[usoCaso]] } : {}) };
       return typeof base === 'object' && base !== null ? { ...(base as object), ...extra } : extra;
     };
     const respuestas = await Promise.all(ejecutar.map(a => conReintentos(() => puertos.analista(a, sobreDe(a)), REINTENTOS_POR_AGENTE, () => puertos.ahora())));

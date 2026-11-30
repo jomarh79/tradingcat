@@ -112,7 +112,9 @@ describe('camino normal: PMP nueva_posicion con los cuatro analistas, Auditor y 
     expect(x.sobres.valuacion).toEqual({ v: 1 });
     expect(x.sobres.riesgo_capital).toEqual({ r: 1 });
     expect(x.sobres.tecnico).toMatchObject({ t: 1, tecnico_codigo: { estado: expect.stringMatching(/completo|parcial/) } });
-    expect(Object.keys(x.sobres.tecnico as object).sort()).toEqual(['t', 'tecnico_codigo']);
+    // v0.104: además se declara qué señales cuentan como entrada en esta operación (PMP nueva = las de apertura_pmp)
+    expect(Object.keys(x.sobres.tecnico as object).sort()).toEqual(['senales_que_cuentan', 't', 'tecnico_codigo']);
+    expect((x.sobres.tecnico as { senales_que_cuentan: string[] }).senales_que_cuentan).toContain('NIVEL_PASADO');
   });
   it('el Director recibe las salidas de los analistas y el resultado del Auditor, nada más del Motor', async () => {
     const x = puertos();

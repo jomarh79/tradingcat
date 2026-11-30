@@ -21,6 +21,8 @@ export interface SobreTecnicoValido {
   estado: string; motivos: string[]; descartes: unknown;
   snapshot: SnapshotTecnico;
   items: ItemDato[];
+  /** v0.104: señales de entrada que cuentan para esta operación (si el Orquestador las declara). */
+  senales_que_cuentan?: string[];
 }
 
 export function validarSobreTecnico(x: unknown): Validacion<SobreTecnicoValido> {
@@ -57,6 +59,7 @@ export function validarSobreTecnico(x: unknown): Validacion<SobreTecnicoValido> 
       run_id: x['run_id'] as string, ticker: x['ticker'] as string, mercado: x['mercado'] as string, snapshot_id: snap['id'] as string, generado_en: snap['generado_en'] as string,
       estado: tc['estado'] as string, motivos: Array.isArray(tc['motivos']) ? tc['motivos'].filter(textoNoVacio) : [], descartes: tc['descartes'] ?? null,
       snapshot, items: itemsDesdeSnapshotTecnico(snapshot),
+      ...(Array.isArray(x['senales_que_cuentan']) && x['senales_que_cuentan'].every(textoNoVacio) && x['senales_que_cuentan'].length > 0 ? { senales_que_cuentan: x['senales_que_cuentan'] as string[] } : {}),
     },
   };
 }
@@ -71,6 +74,7 @@ export function mensajeTecnicoParaModelo(s: SobreTecnicoValido): Obj {
         items: s.items, niveles_calculados: s.snapshot.niveles_calculados,
         senales: s.snapshot.senales.map(g => ({ id: g.id, cumplida: g.cumplida, detalle: g.detalle })),
         estado_calculo: s.estado, avisos: s.motivos, descartes: s.descartes,
+        ...(s.senales_que_cuentan !== undefined ? { senales_que_cuentan: s.senales_que_cuentan } : {}),
       },
     },
   };

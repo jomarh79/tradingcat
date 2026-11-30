@@ -723,3 +723,9 @@ Decisión de Jaime (28-nov): en PCP y PMP solo se compran empresas grandes y meg
 - /oficina: la sección «Reglas del Auditor» solo aparece si alguna regla NO se cumple (incumple o no evaluable); si todas cumplen (o están delegadas / no aplican) no se muestra. Si el Auditor no dejó resultados, sí avisa.
 - Pregunta 3: si el proveedor no trae el flujo de caja de los últimos 12 meses y los años fiscales cumplen (4 de 5), ahora CUMPLE con una nota en el texto, en vez de «sin datos» (caso GOOG). Un TTM negativo sigue bloqueando.
 - Salud financiera: si Finnhub no trae el último año de flujo de caja libre, lo completa el de Webull (`/api/webull/cash-flow`).
+
+## v0.104 — El texto del Técnico respeta las señales que cuentan
+
+Caso GOOG/MDB: el texto del Técnico decía «se cumple NIVEL_PASADO» pero el panel «Entrada técnica (PCP)» decía 0 señales. El código tenía razón: la apertura de PCP cuenta 6 señales (RSI, Koncorde, EMA8>EMA21, Mogalef, rebote SMA 100/200, reversión alcista) y NIVEL_PASADO es de la recompra (PCP) y de PMP, no de la apertura de PCP. El Técnico calcula las 7 y la IA las mezclaba.
+- El Orquestador manda al Técnico `senales_que_cuentan` (las del uso de esa operación: `SENALES_POR_USO[apertura_pcp|apertura_pmp|recompra_*]`) y el prompt le dice que solo esas son señales de entrada; las demás son contexto. No cambia ninguna decisión ni el panel.
+- La versión del prompt se queda en `tecnico.p7` (varios tests de versiones anteriores la fijan); el texto sí cambió.
