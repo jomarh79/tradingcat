@@ -118,11 +118,12 @@ describe('v0.102: flujo de caja de Webull primero (datos reales de MDB)', () => 
     fila(2021, -42673000, -11773000, 35512000, -4633000), fila(2022, 6980000, -8072000, 924058000, -33166000), fila(2023, -12970000, -7244000, 34710000, -4510000),
     fila(2024, 121477000, -6074000, 43724000, -5483000), fila(2025, 150191000, -29550000, 38016000, -6179000), fila(2026, 505148000, -4960000, -356326000, -7539000),
   ] };
-  it('MDB: 3 de 5 años positivos (2026, 2025, 2024) = no se compra; 2023 ya no falta', () => {
+  it('MDB: 3 de 5 años positivos pero con tendencia clara (v0.110) = aprobada con advertencia; 2023 ya no falta', () => {
     const c = evaluarCalidadEmpresa({ perfil: perfil(25_788), webull_cash_flow: mdb, finnhub_reportado: cincoBuenos, fcf_ttm: 400_000_000, industria: 'Technology', ahora: AHORA });
     expect(c.fuente_flujo).toBe('webull');
     expect(c.fcf_consistente.anios.map(a => a.fy)).toEqual(['fy2026', 'fy2025', 'fy2024', 'fy2023', 'fy2022']);
-    expect(c.fcf_consistente).toMatchObject({ estado: 'incumple', positivos: 3 });
+    expect(c.fcf_consistente).toMatchObject({ estado: 'advertencia', positivos: 3 });   // v0.110: antes 'incumple'
+    expect(c.fcf_consistente.texto).toContain('tendencia clara');
   });
   it('financiamiento = emisión neta de acciones + de deuda: 2 de 3 años con entrada neta = advertencia', () => {
     const c = evaluarCalidadEmpresa({ perfil: perfil(25_788), webull_cash_flow: mdb, fcf_ttm: 400_000_000, industria: 'Technology', ahora: AHORA });
@@ -149,5 +150,25 @@ describe('v0.103: sin dato de los últimos 12 meses no bloquea; la salud usa Web
     const s = evaluarSaludFinanciera({ income_statement: { ttm: { netIncome: 5 }, annual: [{ fiscalYear: 2025, netIncome: 4 }] }, webull_cash_flow: { annual: [{ fiscalYear: 2024, fcf: 3 }, { fiscalYear: 2025, fcf: 7 }] } });
     expect(s.flujo_caja).toMatchObject({ estado: 'positivo', anual: 7, fy: 'fy2025' });
     expect(s.resumen).toBe('solida');
+  });
+});
+
+import { tendenciaFcfClara } from './calidad-empresa';
+describe('v0.110: tendencia clara del flujo de caja libre', () => {
+  const a = (...v: number[]) => v.map((valor, i) => ({ fy: `fy${2026 - i}`, valor }));   // de más reciente a más antiguo
+  it('3 últimos positivos y crecientes con pérdidas anteriores pequeñas: sí', () => {
+    expect(tendenciaFcfClara(a(500, 121, 115, -25, -7))).toBe(true);
+  });
+  it('una pérdida anterior del 10 % o más del último año: no', () => {
+    expect(tendenciaFcfClara(a(500, 121, 115, -50, -7))).toBe(false);
+  });
+  it('los 3 últimos no crecen o alguno no es positivo: no', () => {
+    expect(tendenciaFcfClara(a(500, 100, 115, -25, -7))).toBe(false);
+    expect(tendenciaFcfClara(a(500, 121, -5, -25, -7))).toBe(false);
+  });
+  it('menos de 5 años: no', () => { expect(tendenciaFcfClara(a(500, 121, 115, -25))).toBe(false); });
+  it('sin TTM no se aprueba por tendencia (queda incumple)', () => {
+    const c = evaluarCalidadEmpresa({ perfil: perfil(25_788), webull_cash_flow: { success: true, annual: [2022, 2023, 2024, 2025, 2026].map((y, i) => ({ fiscalYear: y, fcf: [-7, -25, 115, 121, 500][i]! * 1e6, netStockIssRet: 0, netDebtIssRet: 0, cff: 0 })) }, fcf_ttm: null, industria: 'Technology', ahora: AHORA });
+    expect(c.fcf_consistente.estado).toBe('incumple');
   });
 });

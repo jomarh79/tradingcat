@@ -75,7 +75,7 @@ function calidadParaMotor(x: unknown): { calidad: NonNullable<EntradaMotor['cali
   return { calidad: {
     incumple: reglas.filter(([, r]) => r.estado === 'incumple').map(([n, r]) => `${n}: ${r.texto}`),
     sin_datos: reglas.filter(([n, r]) => n !== 'flujo de caja libre consistente' && r.estado === 'sin_datos').map(([n]) => n),
-    advertencias: [...(regla('tamano_regla').estado === 'advertencia' ? [regla('tamano_regla').texto] : []), ...(regla('autofinanciado').estado === 'advertencia' ? [regla('autofinanciado').texto] : [])],
+    advertencias: [...(regla('tamano_regla').estado === 'advertencia' ? [regla('tamano_regla').texto] : []), ...(regla('fcf_consistente').estado === 'advertencia' ? [regla('fcf_consistente').texto] : []), ...(regla('autofinanciado').estado === 'advertencia' ? [regla('autofinanciado').texto] : [])],
   } };
 }
 

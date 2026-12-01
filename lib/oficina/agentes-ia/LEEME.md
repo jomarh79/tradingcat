@@ -751,3 +751,7 @@ Caso GOOG/MDB: el texto del Técnico decía «se cumple NIVEL_PASADO» pero el p
 
 ## v0.109 — Gráfica del flujo de caja libre en la pregunta 3 (1-dic)
 - app/oficina/page.tsx: bajo «3. ¿Genera flujo de caja libre de forma consistente?» se dibujan barras por año fiscal (verde positivo, rojo negativo; de más antiguo a más reciente, más los últimos 12 meses si hay dato), con cifras en M/B USD. Reemplaza la línea «Flujo de caja libre por año…». Aplica en entrada y salida de PCP, PMP y PLP. Las financieras no traen años de flujo, así que ahí no hay gráfica (la pregunta sale «no aplica»).
+
+## v0.110 — Pregunta 3: tendencia clara = aprobada con advertencia (1-dic, caso MDB)
+- Si el flujo de caja libre tiene menos de 4 de 5 años positivos pero: los 3 últimos años son positivos y crecientes, los últimos 12 meses son positivos (y existen) y cada año anterior no positivo pesa menos del 10 % del flujo del último año → estado `advertencia` (la compra sigue; en la salida NO dispara el plan de salida total). Si no se cumple todo, sigue `incumple` como antes.
+- `tendenciaFcfClara` y `PESO_MAX_PERDIDA_ANTERIOR` en conexion/calidad-empresa.ts; la advertencia pasa al Motor (corrida.ts `calidadParaMotor`). MDB (−7, −25, 115, 121, 500 M) ahora sale aprobada con advertencia.

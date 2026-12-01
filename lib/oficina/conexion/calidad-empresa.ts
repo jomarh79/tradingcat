@@ -41,6 +41,17 @@ const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFi
 const objeto = (v: unknown): Record<string, unknown> | null => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 
 /** Años desde una fecha (YYYY-MM-DD) hasta `ahora`; null si no se puede leer. */
+/** v0.110 (decisión de Jaime, 1-dic; caso MDB): una empresa con menos de 4 de 5 años positivos se aprueba CON ADVERTENCIA si los 3 últimos años (de más reciente a más antiguo en `ultimos`) son positivos y crecientes y
+ *  cada año anterior no positivo pesa menos del 10 % del flujo del último año. Los últimos 12 meses positivos se exigen fuera, en la regla. */
+export const PESO_MAX_PERDIDA_ANTERIOR = 0.1;
+export function tendenciaFcfClara(ultimos: { fy: string; valor: number }[]): boolean {
+  if (ultimos.length < 5) return false;
+  const a = ultimos[0]!, b = ultimos[1]!, c = ultimos[2]!;
+  const antes = ultimos.slice(3);
+  if (!(a.valor > b.valor && b.valor > c.valor && c.valor > 0)) return false;
+  return antes.every(x => x.valor > 0 || Math.abs(x.valor) < PESO_MAX_PERDIDA_ANTERIOR * a.valor);
+}
+
 export function aniosDesde(fecha: unknown, ahora: string): number | null {
   if (typeof fecha !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(fecha)) return null;
   const a = Date.parse(fecha.slice(0, 10)); const b = Date.parse(ahora);
@@ -125,6 +136,9 @@ export function evaluarCalidadEmpresa(e: EntradaCalidad): CalidadEmpresa {
     const faltan = ANIOS_FCF - ultimos.length;
     const maxPosibles = positivos + faltan;
     if (ttm !== null && ttm <= 0) fcf_regla = { estado: 'incumple', texto: `El flujo de caja libre de los últimos 12 meses no es positivo: no hay compra.` };
+    else if (faltan === 0 && maxPosibles < ANIOS_FCF_POSITIVOS_MIN && ttm !== null && tendenciaFcfClara(ultimos)) {
+      fcf_regla = { estado: 'advertencia', texto: `Flujo de caja libre positivo en ${positivos} de los últimos ${ANIOS_FCF} años, pero con tendencia clara: los 3 últimos años son positivos y crecientes, los últimos 12 meses son positivos y las pérdidas anteriores son pequeñas frente al último año. Se aprueba con advertencia.` };
+    }
     else if (maxPosibles < ANIOS_FCF_POSITIVOS_MIN) fcf_regla = { estado: 'incumple', texto: `Flujo de caja libre positivo en ${positivos} de ${ultimos.length} años leídos; se exigen ${ANIOS_FCF_POSITIVOS_MIN} de ${ANIOS_FCF}: no hay compra.` };
     else if (faltan > 0) {
       fcf_regla = { estado: 'sin_datos', texto: `No hay datos suficientes para confirmar el flujo de caja libre (${ultimos.length} de ${ANIOS_FCF} años).` };
