@@ -772,3 +772,6 @@ Caso GOOG/MDB: el texto del Técnico decía «se cumple NIVEL_PASADO» pero el p
 ## v0.114 — Con el trade abierto no se pregunta por negocio ni competidores (1-dic)
 - Posición abierta (PCP/PMP/PLP): no se hace la comparación con competidores, no sale el aviso «no está en la watchlist; no se usan su rol, negocio ni competidores» y las notas de negocio de la watchlist no entran a la pregunta 1 (la pregunta 1 ya contesta el negocio; repetirlo sobraba). El rol sigue leyéndose de la watchlist/expediente como antes. Con posición nueva todo igual.
 - analisis-guardado.ts; refuerzo-v35.test.ts actualizado (ticker fuera de la watchlist con trade abierto ya no avisa).
+
+## v0.115 — Tendencia clara sin dato de 12 meses (1-dic, corrida MDBPCP)
+- v0.110 exigía el flujo de caja libre de los últimos 12 meses para aprobar por tendencia clara; pero el proveedor casi nunca lo trae (MDB, VICI, ORCL salen «sin TTM»), así que MDB seguía en «no hay compra». Ahora, igual que el caso de 4 de 5 años, la falta del dato NO bloquea: se aprueba con advertencia y el texto pide revisar los 12 meses a mano. Si el dato existe y es negativo, sigue siendo «no hay compra».

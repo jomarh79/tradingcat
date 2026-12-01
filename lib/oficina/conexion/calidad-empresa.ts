@@ -165,8 +165,8 @@ export function evaluarCalidadEmpresa(e: EntradaCalidad): CalidadEmpresa {
     const faltan = ANIOS_FCF - ultimos.length;
     const maxPosibles = positivos + faltan;
     if (ttm !== null && ttm <= 0) fcf_regla = { estado: 'incumple', texto: `${mDe} de los últimos 12 meses no es ${pos}: no hay compra.${notaBanco}` };
-    else if (faltan === 0 && maxPosibles < ANIOS_FCF_POSITIVOS_MIN && ttm !== null && tendenciaFcfClara(ultimos)) {
-      fcf_regla = { estado: 'advertencia', texto: `${M} ${pos} en ${positivos} de los últimos ${ANIOS_FCF} años, pero con tendencia clara: los 3 últimos años son positivos y crecientes, los últimos 12 meses son positivos y las pérdidas anteriores son pequeñas frente al último año. Se aprueba con advertencia.` };
+    else if (faltan === 0 && maxPosibles < ANIOS_FCF_POSITIVOS_MIN && tendenciaFcfClara(ultimos)) {   // v0.115: sin dato de los últimos 12 meses tampoco bloquea (igual que en el caso de 4 de 5): queda dicho en el texto
+      fcf_regla = { estado: 'advertencia', texto: `${M} ${pos} en ${positivos} de los últimos ${ANIOS_FCF} años, pero con tendencia clara: los 3 últimos años son positivos y crecientes, ${ttm === null ? '' : 'los últimos 12 meses son positivos y '}las pérdidas anteriores son pequeñas frente al último año. Se aprueba con advertencia.${ttm === null ? ' No hay dato de los últimos 12 meses en el proveedor: revísalo a mano.' : ''}` };
     }
     else if (maxPosibles < ANIOS_FCF_POSITIVOS_MIN) fcf_regla = { estado: 'incumple', texto: `${M} ${pos} en ${positivos} de ${ultimos.length} años leídos; se exigen ${ANIOS_FCF_POSITIVOS_MIN} de ${ANIOS_FCF}: no hay compra.${notaBanco}` };
     else if (faltan > 0) {

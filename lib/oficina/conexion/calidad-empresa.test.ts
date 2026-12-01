@@ -167,9 +167,10 @@ describe('v0.110: tendencia clara del flujo de caja libre', () => {
     expect(tendenciaFcfClara(a(500, 121, -5, -25, -7))).toBe(false);
   });
   it('menos de 5 años: no', () => { expect(tendenciaFcfClara(a(500, 121, 115, -25))).toBe(false); });
-  it('sin TTM no se aprueba por tendencia (queda incumple)', () => {
+  it('v0.115: sin TTM del proveedor la tendencia clara igual se aprueba con advertencia (y lo dice)', () => {
     const c = evaluarCalidadEmpresa({ perfil: perfil(25_788), webull_cash_flow: { success: true, annual: [2022, 2023, 2024, 2025, 2026].map((y, i) => ({ fiscalYear: y, fcf: [-7, -25, 115, 121, 500][i]! * 1e6, netStockIssRet: 0, netDebtIssRet: 0, cff: 0 })) }, fcf_ttm: null, industria: 'Technology', ahora: AHORA });
-    expect(c.fcf_consistente.estado).toBe('incumple');
+    expect(c.fcf_consistente.estado).toBe('advertencia');
+    expect(c.fcf_consistente.texto).toContain('No hay dato de los últimos 12 meses');
   });
 });
 
