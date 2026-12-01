@@ -172,3 +172,21 @@ describe('v0.110: tendencia clara del flujo de caja libre', () => {
     expect(c.fcf_consistente.estado).toBe('incumple');
   });
 });
+
+import { esReit } from './calidad-empresa';
+describe('v0.111: REIT — la pregunta 4 no aplica', () => {
+  it('reconoce REIT por lista, industria de Finnhub o industrias de Webull', () => {
+    expect(esReit('VICI', 'Real Estate')).toBe(true);
+    expect(esReit('XYZ', 'Equity Real Estate Investment Trusts (REITs)')).toBe(true);
+    expect(esReit('XYZ', 'Real Estate', ['Specialized REITs'])).toBe(true);
+    expect(esReit('CBRE', 'Real Estate')).toBe(false);
+  });
+  it('un REIT que crece con deuda: pregunta 4 = no_aplica (no advertencia); la 3 se evalúa normal', () => {
+    const wb = { success: true, annual: [2022, 2023, 2024, 2025, 2026].map(y => ({ fiscalYear: y, fcf: 100e6, netStockIssRet: 500e6, netDebtIssRet: 800e6, cff: 1300e6 })) };
+    const c = evaluarCalidadEmpresa({ ticker: 'AMT', perfil: perfil(90_000), webull_cash_flow: wb, fcf_ttm: 100e6, industria: 'Real Estate', ahora: AHORA });
+    expect(c.autofinanciado.estado).toBe('no_aplica');
+    expect(c.fcf_consistente.estado).toBe('cumple');
+    const nr = evaluarCalidadEmpresa({ ticker: 'XYZ', perfil: perfil(90_000), webull_cash_flow: wb, fcf_ttm: 100e6, industria: 'Technology', ahora: AHORA });
+    expect(nr.autofinanciado.estado).toBe('advertencia');
+  });
+});

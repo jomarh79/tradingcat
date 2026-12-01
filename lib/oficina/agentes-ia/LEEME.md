@@ -755,3 +755,8 @@ Caso GOOG/MDB: el texto del Técnico decía «se cumple NIVEL_PASADO» pero el p
 ## v0.110 — Pregunta 3: tendencia clara = aprobada con advertencia (1-dic, caso MDB)
 - Si el flujo de caja libre tiene menos de 4 de 5 años positivos pero: los 3 últimos años son positivos y crecientes, los últimos 12 meses son positivos (y existen) y cada año anterior no positivo pesa menos del 10 % del flujo del último año → estado `advertencia` (la compra sigue; en la salida NO dispara el plan de salida total). Si no se cumple todo, sigue `incumple` como antes.
 - `tendenciaFcfClara` y `PESO_MAX_PERDIDA_ANTERIOR` en conexion/calidad-empresa.ts; la advertencia pasa al Motor (corrida.ts `calidadParaMotor`). MDB (−7, −25, 115, 121, 500 M) ahora sale aprobada con advertencia.
+
+## v0.111 — REIT: la pregunta 4 no aplica (1-dic)
+- Los REIT (VICI, AMT…) reparten por ley casi toda su utilidad y crecen con deuda y emisión: es su modelo. La pregunta 4 sale «no aplica» (ni advertencia ni motivo de salida). La pregunta 3 (flujo de caja libre) se evalúa normal.
+- Se reconoce por: industria de Finnhub o industrias de Webull con «REIT», o por `REIT_POR_TICKER` (lista fija editable en conexion/calidad-empresa.ts, ~30 tickers; necesaria porque Finnhub suele clasificarlos solo como «Real Estate»). Un «Real Estate» no REIT (p. ej. CBRE) sigue evaluándose igual.
+- `evaluarCalidadEmpresa` recibe `ticker` e `industrias_webull`; analisis-guardado.ts los pasa.

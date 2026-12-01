@@ -59,7 +59,20 @@ export function aniosDesde(fecha: unknown, ahora: string): number | null {
   return (b - a) / (365.25 * 24 * 3600 * 1000);
 }
 
+/** v0.111 (decisión de Jaime, 1-dic): los REIT están obligados por ley a repartir la mayor parte de su utilidad y crecen con deuda y emisión de forma recurrente: es su modelo, así que la pregunta 4 NO les aplica.
+ *  Se reconoce por la industria de Finnhub, por las industrias de Webull o por esta lista fija editable (VICI, AMT… cuando los proveedores los clasifican solo como «Real Estate»). */
+export const REIT_POR_TICKER: ReadonlySet<string> = new Set([
+  'VICI', 'AMT', 'O', 'PLD', 'EQIX', 'CCI', 'SPG', 'PSA', 'WELL', 'DLR', 'EXR', 'AVB', 'EQR', 'VTR', 'IRM', 'SBAC', 'GLPI', 'WPC', 'NNN', 'ARE', 'MAA', 'INVH', 'KIM', 'REG', 'HST', 'CUBE', 'STAG', 'ADC', 'REXR', 'FR',
+]);
+const REIT_RE = /\breits?\b|real estate investment trust/i;
+export function esReit(ticker: string | null | undefined, industria: string | null | undefined, industrias_webull?: string[]): boolean {
+  return (ticker != null && REIT_POR_TICKER.has(ticker.toUpperCase())) || REIT_RE.test(industria ?? '') || (industrias_webull ?? []).some(x => REIT_RE.test(x));
+}
+
 interface EntradaCalidad {
+  ticker?: string;
+  /** Industrias del perfil de Webull (para reconocer REIT). */
+  industrias_webull?: string[];
   /** profile2 de Finnhub: marketCapitalization (millones de USD) e ipo (fecha). */
   perfil: unknown;
   finnhub_reportado?: unknown;
@@ -77,6 +90,7 @@ export function evaluarCalidadEmpresa(e: EntradaCalidad): CalidadEmpresa {
   const avisos: string[] = [];
   const p = objeto(e.perfil);
   const financiera = esIndustriaFinanciera(e.industria ?? null);
+  const reit = esReit(e.ticker, e.industria, e.industrias_webull);
 
   // Tamaño
   const cap = p === null ? null : num(p['marketCapitalization']);
@@ -150,7 +164,8 @@ export function evaluarCalidadEmpresa(e: EntradaCalidad): CalidadEmpresa {
 
   // Pregunta 4: ¿crece con su propio efectivo? Últimos 3 años: el flujo operativo cubre las inversiones (FCF ≥ 0) y el financiamiento neto no es una entrada de dinero recurrente.
   let auto: ReglaCalidad;
-  if (financiera) auto = { estado: 'no_aplica', texto: 'Empresa financiera: no se evalúa con flujo de caja.' };
+  if (reit) auto = { estado: 'no_aplica', texto: 'REIT: está obligado por ley a repartir la mayor parte de su utilidad y crece con deuda y emisión de forma recurrente; esta pregunta no le aplica.' };
+  else if (financiera) auto = { estado: 'no_aplica', texto: 'Empresa financiera: no se evalúa con flujo de caja.' };
   else {
     const anios = ultimos.slice(0, ANIOS_AUTOFINANCIADO).map(x => x.fy);
     const conFin = anios.filter(fy => financiamiento[fy] !== undefined);
