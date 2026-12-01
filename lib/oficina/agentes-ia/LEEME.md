@@ -775,3 +775,10 @@ Caso GOOG/MDB: el texto del Técnico decía «se cumple NIVEL_PASADO» pero el p
 
 ## v0.115 — Tendencia clara sin dato de 12 meses (1-dic, corrida MDBPCP)
 - v0.110 exigía el flujo de caja libre de los últimos 12 meses para aprobar por tendencia clara; pero el proveedor casi nunca lo trae (MDB, VICI, ORCL salen «sin TTM»), así que MDB seguía en «no hay compra». Ahora, igual que el caso de 4 de 5 años, la falta del dato NO bloquea: se aprueba con advertencia y el texto pide revisar los 12 meses a mano. Si el dato existe y es negativo, sigue siendo «no hay compra».
+
+## v0.116 — La recompra de PMP ya se puede evaluar (1-dic, corrida ORCL)
+La recompra de ORCL en PMP salía NO_EVALUABLE por tres causas:
+1. **Valuación «no implementado todavía»**: la tabla 1.4 exige Valuación en la recompra de PMP, pero el cálculo por código solo corría en posición nueva. Ahora también en recompra (analisis-guardado.ts).
+2. **PMP-10 «no se declara si la recompra tiene análisis propios»**: el Orquestador nunca lo informaba. `conAnalisisPresentes` pone `recompra_con_analisis_propios = true` cuando la corrida es de recompra y tiene al menos un análisis ok (lo declarado antes no se pisa).
+3. **Técnico «cita una cifra sin evidencia»**: la IA escribía un hallazgo con una cifra (p. ej. «el cierre 336.56…») y dejaba `evidencia` vacía; fallaba 2 veces. `repararEvidenciaPorCifras` (validar-tecnico.ts) agrega la evidencia con los datos calculados cuyo valor aparece escrito en el texto; no inventa nada y si no hay coincidencia sigue rechazando.
+- Tests: analisis-presentes.test.ts (PMP-10) y validadores.test.ts (reparación de evidencia).

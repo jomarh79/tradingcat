@@ -417,3 +417,22 @@ describe('v0.104: señales que cuentan como entrada', () => {
     expect(SENALES_POR_USO.recompra_pcp).toContain('NIVEL_PASADO');
   });
 });
+
+import { repararEvidenciaPorCifras } from './validar-tecnico';
+describe('v0.116 repararEvidenciaPorCifras', () => {
+  const sobre = { items: [{ id: 'cierre', campo: 'cierre', valor: 336.56, unidad: null, fuente: 'x', fecha_dato: '2026-12-01' }, { id: 'rsi', campo: 'rsi', valor: 41.2, unidad: null, fuente: 'x', fecha_dato: '2026-12-01' }] } as unknown as Parameters<typeof repararEvidenciaPorCifras>[1];
+  const sal = (texto: string, evidencia: string[]) => ({ hallazgos: [{ id: 'h1', tipo: 'riesgo', texto, evidencia }] });
+  it('un hallazgo con una cifra y sin evidencia recibe el dato calculado que menciona', () => {
+    const r = repararEvidenciaPorCifras(sal('El cierre 336.56 se sitúa por encima de la zona de entrada.', []), sobre) as { hallazgos: { evidencia: string[] }[] };
+    expect(r.hallazgos[0]!.evidencia).toEqual(['cierre']);
+  });
+  it('si la cifra no coincide con ningún dato calculado, no se toca (la validación lo rechaza)', () => {
+    const x = sal('Cerró en 999.99.', []);
+    expect(repararEvidenciaPorCifras(x, sobre)).toBe(x);
+  });
+  it('con evidencia ya citada o sin cifras no cambia nada; no muta la entrada', () => {
+    const a = sal('El cierre 336.56 es alto.', ['rsi']); expect(repararEvidenciaPorCifras(a, sobre)).toBe(a);
+    const b = sal('Sin cifras aquí.', []); expect(repararEvidenciaPorCifras(b, sobre)).toBe(b);
+    const c = sal('El cierre 336.56 es alto.', []); repararEvidenciaPorCifras(c, sobre); expect(c.hallazgos[0]!.evidencia).toEqual([]);
+  });
+});

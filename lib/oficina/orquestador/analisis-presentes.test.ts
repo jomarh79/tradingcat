@@ -34,10 +34,30 @@ describe('v0.28 los análisis ok se citan como fundamento de la decisión (GLB-0
     expect(r.datos['fundamentos']).toBeNull();
     expect(r.datos_fuente).toEqual([{ id: 'x' }]);
   });
+  it('un análisis ok SIN analisis_id no se cita (no se cita lo que no se guardó)', () => {
+    const r = conAnalisisPresentes(sobre, { fundamental: { estado: 'ok' } }, '2026-11-10') as { datos: Record<string, unknown>; datos_fuente: unknown[] };
+    expect(r.datos['fundamentos']).toBeNull();
+    expect(r.datos_fuente).toEqual([{ id: 'x' }]);
+  });
   it('sin fecha (llamada antigua) no cita nada y no muta el original', () => {
     const r = conAnalisisPresentes(sobre, res) as { datos: Record<string, unknown> };
     expect(r.datos['fundamentos']).toBeNull();
     expect(sobre.datos.fundamentos).toBeNull();
     expect(sobre.datos_fuente).toHaveLength(1);
+  });
+});
+
+describe('v0.116 PMP-10: la recompra con análisis propios', () => {
+  const rec = { contrato: 'x', tipo_evaluacion: 'recompra', datos: { recompra_con_analisis_propios: null } };
+  it('una corrida de recompra con al menos un análisis ok declara análisis propios', () => {
+    const r = conAnalisisPresentes(rec, { tecnico: { estado: 'ok' } }) as { datos: Record<string, unknown> };
+    expect(r.datos['recompra_con_analisis_propios']).toBe(true);
+  });
+  it('sin ningún análisis ok no se declara; lo declarado antes no se pisa; otros tipos no cambian', () => {
+    expect((conAnalisisPresentes(rec, { tecnico: { estado: 'error' } }) as { datos: Record<string, unknown> }).datos['recompra_con_analisis_propios']).toBeNull();
+    const falso = { ...rec, datos: { recompra_con_analisis_propios: false } };
+    expect((conAnalisisPresentes(falso, { tecnico: { estado: 'ok' } }) as { datos: Record<string, unknown> }).datos['recompra_con_analisis_propios']).toBe(false);
+    const abierta = { contrato: 'x', tipo_evaluacion: 'posicion_abierta', datos: {} };
+    expect((conAnalisisPresentes(abierta, { tecnico: { estado: 'ok' } }) as { datos: Record<string, unknown> }).datos).not.toHaveProperty('recompra_con_analisis_propios');
   });
 });

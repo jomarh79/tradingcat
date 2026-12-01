@@ -160,6 +160,8 @@ export function conAnalisisPresentes(sobre: unknown, resultados: Partial<Record<
   if (typeof o.datos !== 'object' || o.datos === null || Array.isArray(o.datos)) return sobre;
   const presentes = AGENTES_ORDEN.filter(a => resultados[a]?.estado === 'ok');
   const datos: Record<string, unknown> = { ...(o.datos as object), analisis_presentes: presentes };
+  // v0.116: PMP-10 («un MANTENER no autoriza la recompra»): una corrida de recompra con sus propios análisis ya es su propia evaluación. Lo declarado antes no se pisa.
+  if ((o as { tipo_evaluacion?: unknown }).tipo_evaluacion === 'recompra' && presentes.length > 0 && (datos['recompra_con_analisis_propios'] === null || datos['recompra_con_analisis_propios'] === undefined)) datos['recompra_con_analisis_propios'] = true;
   let datos_fuente = o.datos_fuente;
   if (fecha !== undefined && Array.isArray(o.datos_fuente)) {
     const citados = presentes.filter(a => CATEGORIA_FUNDAMENTO[a] !== undefined && typeof resultados[a]?.analisis_id === 'string');

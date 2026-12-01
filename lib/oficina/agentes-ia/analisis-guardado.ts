@@ -246,7 +246,7 @@ export async function ejecutarAnalisisGuardado(cliente: ClienteGuardado, deps: D
   const riesgo: ResultadoRiesgoCapital = calcularRiesgoCapital({ efectivo, monto: v.cuerpo.monto ?? null });
   // v0.56: Valuación de PMP por código (modelo de /position a 3 años) para una posición nueva; la usa el analista `valuacion` y PMP-01. Si falla, se declara y no se inventa.
   let valuacion: ValuacionCorrida | undefined;
-  if (portafolio === 'PMP' && !posicion_existe) {
+  if (portafolio === 'PMP' && (!posicion_existe || es_recompra)) {   // v0.116: la recompra de PMP también exige Valuación (tabla 1.4); antes solo se calculaba en posición nueva y salía «no implementado todavía»
     const hoyCorrida = fechaEnZona(new Date(deps.ahora()), ZONA_OFICINA);
     const cerradas = velas.ok ? velasDiariasCerradas(velas.velas.diarias, ahora) : [];
     const ultimaCerrada = cerradas[cerradas.length - 1];

@@ -120,6 +120,27 @@ export function completarDatosFuente(x: unknown, sobre: SobreTecnicoValido): unk
   return faltan.length === 0 ? x : { ...x, datos_fuente: [...(x['datos_fuente'] as unknown[]), ...faltan] };
 }
 
+/** v0.116: la IA a veces escribe un hallazgo con una cifra (p. ej. «el cierre 336.56…») y deja `evidencia` vacía; eso hacía fallar al Técnico dos veces y la corrida quedaba NO_EVALUABLE.
+ *  Si el hallazgo trae cifras y NINGUNA evidencia, se le agregan los datos calculados (`sobre.items`) cuyo valor numérico aparece escrito en el texto (2, 1 o 0 decimales, o tal cual).
+ *  No inventa nada: solo cita datos ya calculados por código que el propio texto menciona. Si ninguno coincide, no toca el hallazgo y la validación lo sigue rechazando. Devuelve una copia. */
+export function repararEvidenciaPorCifras(x: unknown, sobre: SobreTecnicoValido): unknown {
+  if (!esObjeto(x) || !Array.isArray(x['hallazgos'])) return x;
+  let cambio = false;
+  const hallazgos = (x['hallazgos'] as unknown[]).map(h => {
+    if (!esObjeto(h) || !Array.isArray(h['evidencia']) || h['evidencia'].length > 0 || typeof h['texto'] !== 'string' || !tieneCifra(h['texto'])) return h;
+    const texto = h['texto'];
+    const ids = sobre.items.filter(i => {
+      if (typeof i.valor !== 'number' || !Number.isFinite(i.valor)) return false;
+      const formas = new Set([String(i.valor), i.valor.toFixed(2), i.valor.toFixed(1), i.valor.toFixed(0)]);
+      return [...formas].some(f => new RegExp(`(^|[^\\d.,])${f.replace('.', '\\.')}(?![\\d])`).test(texto));
+    }).map(i => i.id);
+    if (ids.length === 0) return h;
+    cambio = true;
+    return { ...h, evidencia: ids };
+  });
+  return cambio ? { ...x, hallazgos } : x;
+}
+
 export function validarSalidaTecnicoIa(x: unknown, sobre: SobreTecnicoValido): Validacion<SalidaTecnicoIa> {
   const e: string[] = [];
   if (!esObjeto(x)) return { ok: false, errores: ['la salida no es un objeto'] };
