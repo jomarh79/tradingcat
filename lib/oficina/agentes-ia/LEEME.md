@@ -787,3 +787,8 @@ La recompra de ORCL en PMP salía NO_EVALUABLE por tres causas:
 - Revisión del punto «la salud financiera de PMP y la pregunta 3 pueden contradecirse»: no hay un choque de reglas (la salud obligatoria de PMP es más estricta a propósito: ganancias y flujo positivos, TTM y último año; «mixto» pasa), pero las dos pantallas leían el flujo de caja de fuentes distintas (salud: Finnhub primero, p. ej. «fy2025»; pregunta 3: Webull, «fy2026») y podían mostrar años y signos diferentes.
 - `medirFlujo` (salud-financiera.ts) ahora toma el último año fiscal de Webull primero (mismo dato de la pregunta 3 y su gráfica) y Finnhub como respaldo. El TTM sigue siendo el de Finnhub (Webull no lo trae).
 - La excepción de tendencia clara de la pregunta 3 NO relaja la salud obligatoria de PMP: un último año con flujo negativo y TTM no positivo sigue sin comprarse en PMP.
+
+## v0.118 — En la venta, P1 y P2 (IA) solo advierten (1-dic)
+- Decisión de Jaime: la venta no debe depender de una respuesta de la IA sin verificar. Solo P3 (flujo de caja libre, o utilidad neta en bancos) y P4 (crecimiento autofinanciado), que son datos duros, planean la salida total (v0.106/v0.107).
+- P1 («no pudo explicar el negocio») y P2 («no» hay ventaja competitiva; la «dudosa» no cuenta) salen como avisos «venta: … solo advierte, no planea la salida». La IA de P1/P2 se sigue pidiendo antes del Motor en posición abierta.
+- `incumplenPreguntasSalida` ya solo mira calidad; nueva `advertenciasPreguntasSalida` (conexion/calidad-empresa.ts). Tests de v0.106 ajustados.

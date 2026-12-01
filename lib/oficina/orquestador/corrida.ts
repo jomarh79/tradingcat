@@ -41,7 +41,7 @@ import { MOTIVO_PORTAFOLIO_SIN_REGLAS, normalizarCodigoPortafolio, validarSolici
 import type { SolicitudNormalizada } from './solicitud';
 import type { Candle } from '../tecnico';
 import { SENALES_POR_USO } from '../tecnico';
-import { incumplenPreguntasSalida } from '../conexion/calidad-empresa';
+import { advertenciasPreguntasSalida, incumplenPreguntasSalida } from '../conexion/calidad-empresa';
 import type { DatosWatchlist } from '../conexion/watchlist-datos';
 import { proponerFichaPmp } from '../conexion/ficha-propuesta';
 import type { DatosFichaExtra } from '../conexion/ficha-propuesta';
@@ -631,6 +631,7 @@ export async function ejecutarCorrida(
     preguntas_negocio_previas = typeof datos.preguntas_negocio === 'function' ? await (datos.preguntas_negocio as () => Promise<unknown>)().catch(() => null) : datos.preguntas_negocio;
     preguntas_negocio_pedidas = true;
     salida_por_preguntas = incumplenPreguntasSalida(datos.calidad_empresa, preguntas_negocio_previas);
+    for (const a of advertenciasPreguntasSalida(preguntas_negocio_previas)) avisos.push(`venta: ${a}; solo advierte, no planea la salida`);
     const yaVende = (salida?.exigida ?? null)?.decision === 'VENDER';
     if (salida_por_preguntas.length > 0 && !yaVende) {
       salida = { ...(salida ?? {}), exigida: { decision: 'VENDER', regla: `${portafolio}-CALIDAD-SALIDA`, detalle: `Planear la salida total (100%): ${salida_por_preguntas.join(' | ')}. Es un plan, no una venta automática.` } };

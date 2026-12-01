@@ -570,13 +570,13 @@ describe('salida del PCP', () => {
     expect(r.salida_motor.decision).toBe('VENDER');
     expect(r.fila_historial.referencias).toMatchObject({ salida_por_preguntas: [expect.stringContaining('3. ¿Flujo de caja libre')] });
   });
-  it('v0.106: P2 «no» o P4 no autofinanciada también disparan; «dudosa» no', async () => {
-    const p2no = corrida(await ejecutarCorrida(solPcp(), posCalidad(calidadOk, { ...negocioOk, ventaja_competitiva: { estado: 'advertencia', existe: 'no', texto: 'No tiene' } }), puertos().p));
-    expect(p2no.salida_motor.decision).toBe('VENDER');
+  it('v0.106/v0.118: P4 no autofinanciada dispara la salida; P2 «no» de la IA solo avisa', async () => {
     const p4 = corrida(await ejecutarCorrida(solPcp(), posCalidad({ ...calidadOk, autofinanciado: { estado: 'advertencia', texto: 'depende de deuda' } }, negocioOk), puertos().p));
     expect(p4.salida_motor.decision).toBe('VENDER');
-    const dudosa = corrida(await ejecutarCorrida(solPcp(), posCalidad(calidadOk, { ...negocioOk, ventaja_competitiva: { estado: 'advertencia', existe: 'dudosa', texto: 'dudosa' } }), puertos().p));
-    expect(dudosa.salida_motor.decision).not.toBe('VENDER');
+    const p2no = corrida(await ejecutarCorrida(solPcp(), posCalidad(calidadOk, { ...negocioOk, ventaja_competitiva: { estado: 'advertencia', existe: 'no', texto: 'No tiene' } }), puertos().p));
+    expect(p2no.salida_motor.decision).not.toBe('VENDER');
+    expect(p2no.entrada_motor.salida!.exigida).toBeNull();
+    expect(JSON.stringify(p2no.fila_historial.referencias)).not.toContain('salida_por_preguntas');
   });
   it('v0.106: «sin datos» (o la IA sin responder) nunca dispara la salida', async () => {
     const sin = { como_gana_dinero: { estado: 'sin_datos', texto: '' }, ventaja_competitiva: { estado: 'sin_datos', existe: null, texto: '' } };
@@ -593,13 +593,14 @@ describe('salida del PCP', () => {
     const ok = corrida(await ejecutarCorrida(sol({ portafolio_codigo: 'PLP', tipo_evaluacion: 'posicion_abierta' }), posCalidad(calidadOk, negocioOk, { salida_pcp: undefined }), puertos().p));
     expect(ok.salida_motor.decision).not.toBe('VENDER');
   });
-  it('v0.106: la IA se llama una sola vez (antes del Motor) y su respuesta queda en referencias', async () => {
+  it('v0.106/v0.118: la IA se llama una sola vez (antes del Motor), su respuesta queda en referencias y P2 «no» solo avisa', async () => {
     let llamadas = 0;
     const thunk = async () => { llamadas++; return { ...negocioOk, ventaja_competitiva: { estado: 'advertencia', existe: 'no', texto: 'No tiene' } }; };
     const r = corrida(await ejecutarCorrida(solPcp(), posCalidad(calidadOk, thunk), puertos().p));
     expect(llamadas).toBe(1);
-    expect(r.salida_motor.decision).toBe('VENDER');
+    expect(r.salida_motor.decision).not.toBe('VENDER');
     expect(r.fila_historial.referencias).toMatchObject({ preguntas_negocio: { ventaja_competitiva: { existe: 'no' } } });
+    expect(JSON.stringify(r.entrada_motor.datos_faltantes) + JSON.stringify(r.fila_historial)).toContain('solo advierte, no planea la salida');
   });
   it('señal de salida no evaluable (null): no se evalúa la salida, no se supone false y se declara', async () => {
     const r = corrida(await ejecutarCorrida(solPcp(), posPcp({ velas: null }), puertos().p));
