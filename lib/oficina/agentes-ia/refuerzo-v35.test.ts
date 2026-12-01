@@ -79,10 +79,10 @@ describe('v0.35: watchlist en la corrida guardada', () => {
     expect(r.http).toBe(200);
     expect(avisosDe(m).join('|')).toMatch(/no tiene marcado PMP/);
   });
-  it('ticker fuera de la watchlist: sigue y avisa', async () => {
+  it('v0.114: con el trade ya abierto, un ticker fuera de la watchlist NO avisa (no se pregunta por negocio ni competidores)', async () => {
     const m = montar({ bd: bdAbierta() });
     expect((await m.ejecutar()).http).toBe(200);
-    expect(avisosDe(m).join('|')).toMatch(/no está en la watchlist/);
+    expect(avisosDe(m).join('|')).not.toMatch(/no está en la watchlist/);
   });
   it('columnas aún no creadas (error de la base): la corrida sigue y lo declara', async () => {
     const m = montar({ bd: bdAbierta(), errores: { tablas: { watchlist: 'column watchlist.rol does not exist' } } });

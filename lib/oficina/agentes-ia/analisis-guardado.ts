@@ -210,6 +210,8 @@ export async function ejecutarAnalisisGuardado(cliente: ClienteGuardado, deps: D
   const watchlist = 'error' in wl
     ? { datos: null, avisos: [`${wl.error}; no se usan rol, negocio ni competidores de la watchlist`] }
     : interpretarWatchlist(wl.filas, ticker, portafolio);
+  // v0.114 (decisión de Jaime, 1-dic): con el trade ya abierto no se pregunta por negocio ni competidores (el negocio lo contesta la pregunta 1): no sale el aviso de «no está en la watchlist».
+  if (posicion_existe) watchlist.avisos = watchlist.avisos.filter(a => !/no está en la watchlist/.test(a));
   // v0.100: preguntas 1 (cómo gana dinero) y 2 (ventaja competitiva) de PCP y PMP, respondidas por la IA con el perfil de la empresa. Solo advierte; nunca bloquea.
   // No se piden en recompras. Si la IA falla queda «sin datos» con un aviso.
   let preguntas_negocio: (() => Promise<Awaited<ReturnType<typeof responderPreguntasNegocio>>>) | undefined;
@@ -222,7 +224,7 @@ export async function ejecutarAnalisisGuardado(cliente: ClienteGuardado, deps: D
       ticker, nombre: typeof (webull_perfil as Record<string, unknown> | null)?.['name'] === 'string' ? ((webull_perfil as Record<string, unknown>)['name'] as string) : typeof perfilObj['name'] === 'string' ? (perfilObj['name'] as string) : null, industria, pais: typeof pais_codigo === 'string' ? pais_codigo : null,
       descripcion: typeof (webull_perfil as Record<string, unknown> | null)?.['description'] === 'string' ? ((webull_perfil as Record<string, unknown>)['description'] as string) : null,
       industrias: Array.isArray((webull_perfil as Record<string, unknown> | null)?.['industries']) ? ((webull_perfil as Record<string, unknown>)['industries'] as unknown[]).filter((x): x is string => typeof x === 'string') : [],
-      notas: watchlist.datos?.negocio ?? null, margen_operativo_pct: pct(ttmObj['opIncome']), margen_neto_pct: pct(ttmObj['netIncome']),
+      notas: posicion_existe ? null : (watchlist.datos?.negocio ?? null), margen_operativo_pct: pct(ttmObj['opIncome']), margen_neto_pct: pct(ttmObj['netIncome']),
     });
   }
   // v0.96: riesgo país del ticker analizado (lista fija editable de conexion/riesgo-pais.ts); solo aviso
@@ -231,7 +233,7 @@ export async function ejecutarAnalisisGuardado(cliente: ClienteGuardado, deps: D
   const aviso_riesgo_pais = riesgo_pais !== null ? avisoRiesgoPais(ticker, riesgo_pais) : null;
   // v0.92: comparación con los competidores de la watchlist (solo informativa; un fallo no bloquea la corrida). La recompra no la repite.
   let comparacion: ComparacionPares | null = null;
-  if (!es_recompra) {
+  if (!es_recompra && !posicion_existe) {   // v0.114: con el trade ya abierto no se compara con competidores
     try { comparacion = await obtenerComparacionPares(datosDeps, ticker, watchlist.datos?.competidores ?? null, { financiera: esIndustriaFinanciera(industria) }); } catch { comparacion = null; }
   }
   // v0.27: Riesgo y Capital por código. El efectivo se lee de `oficina_v_capital`; si no se puede leer NO se bloquea la corrida: el agente reporta DATOS_INSUFICIENTES.

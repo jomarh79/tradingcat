@@ -768,3 +768,7 @@ Caso GOOG/MDB: el texto del Técnico decía «se cumple NIVEL_PASADO» pero el p
 
 ## v0.113 — Retoques de bancos (1-dic, corrida BACPCP)
 - La nota de bancos de la pregunta 3 ahora es una frase aparte (antes quedaba como «(…)» pegada), el título de la gráfica queda «Utilidad neta anual (USD)» y la línea «bloquean la compra» dice «utilidad neta» en bancos en vez de «flujo de caja libre».
+
+## v0.114 — Con el trade abierto no se pregunta por negocio ni competidores (1-dic)
+- Posición abierta (PCP/PMP/PLP): no se hace la comparación con competidores, no sale el aviso «no está en la watchlist; no se usan su rol, negocio ni competidores» y las notas de negocio de la watchlist no entran a la pregunta 1 (la pregunta 1 ya contesta el negocio; repetirlo sobraba). El rol sigue leyéndose de la watchlist/expediente como antes. Con posición nueva todo igual.
+- analisis-guardado.ts; refuerzo-v35.test.ts actualizado (ticker fuera de la watchlist con trade abierto ya no avisa).
