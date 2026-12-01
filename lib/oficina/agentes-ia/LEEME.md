@@ -748,3 +748,6 @@ Caso GOOG/MDB: el texto del Técnico decía «se cumple NIVEL_PASADO» pero el p
 
 ## v0.108 — «Reglas del Auditor» oculta también las «anteriores a la regla» (30-nov)
 - app/oficina/page.tsx: GLB-01 «ANTERIOR A REGLA» (posición abierta antes de la vigencia) ya no cuenta como regla no cumplida. Solo se listan incumple y no evaluable; si no hay ninguna, la sección no aparece.
+
+## v0.109 — Gráfica del flujo de caja libre en la pregunta 3 (1-dic)
+- app/oficina/page.tsx: bajo «3. ¿Genera flujo de caja libre de forma consistente?» se dibujan barras por año fiscal (verde positivo, rojo negativo; de más antiguo a más reciente, más los últimos 12 meses si hay dato), con cifras en M/B USD. Reemplaza la línea «Flujo de caja libre por año…». Aplica en entrada y salida de PCP, PMP y PLP. Las financieras no traen años de flujo, así que ahí no hay gráfica (la pregunta sale «no aplica»).

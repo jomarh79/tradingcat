@@ -90,6 +90,36 @@ const COLOR_REGLA: Record<string, string> = { cumple: C.success, incumple: C.dan
 const COLOR_ESTADO: Record<string, string> = { completada: C.success, bloqueada: C.danger, incompleta: C.warning, pendiente_informacion: C.warning }
 const COLOR_AGENTE: Record<string, string> = { ok: C.success, error: C.danger, ausente: C.warning, no_ejecutado: '#666' }
 
+/** v0.109: flujo de caja libre por año como barras (verde positivo, rojo negativo), de más antiguo a más reciente; al final los últimos 12 meses si existen. Valores en USD → millones. */
+function GraficaFlujoCaja({ anios, ttm, fuente }: { anios: { fy: string; valor: number }[]; ttm: number | null; fuente: string | null }) {
+  const barras = [...anios].sort((a, b) => a.fy.localeCompare(b.fy)).map(a => ({ et: a.fy.replace(/^fy/i, 'FY'), v: a.valor }))
+  if (ttm !== null) barras.push({ et: '12 m', v: ttm })
+  if (barras.length === 0) return null
+  const max = Math.max(...barras.map(b => Math.abs(b.v)), 1)
+  const W = 56, H = 150, base = barras.some(b => b.v < 0) ? 95 : 125, tope = 22
+  const alto = (v: number) => (Math.abs(v) / max) * (v >= 0 ? base - tope : H - base - 14)
+  const fmt = (v: number) => { const m = v / 1e6; return Math.abs(m) >= 1000 ? `${(m / 1000).toFixed(1)}B` : `${Math.round(m).toLocaleString('en-US')}M` }
+  return (
+    <div style={{ margin: '4px 0 8px' }}>
+      <div style={{ fontSize: 11, color: '#888', marginBottom: 2 }}>Flujo de caja libre anual (USD){fuente ? ` · ${fuente === 'webull' ? 'Webull' : 'Finnhub'}` : ''}</div>
+      <svg width="100%" viewBox={`0 0 ${barras.length * W + 8} ${H + 16}`} style={{ maxWidth: barras.length * W + 8, display: 'block' }} role="img" aria-label="Flujo de caja libre por año">
+        <line x1="0" x2={barras.length * W + 8} y1={base} y2={base} stroke="#333" strokeWidth="1" />
+        {barras.map((b, i) => {
+          const h = Math.max(alto(b.v), 1), x = 8 + i * W, color = b.v >= 0 ? C.success : C.danger
+          const y = b.v >= 0 ? base - h : base
+          return (
+            <g key={i}>
+              <rect x={x} y={y} width={W - 14} height={h} rx="3" fill={color} opacity={b.et === '12 m' ? 0.6 : 1} />
+              <text x={x + (W - 14) / 2} y={b.v >= 0 ? y - 4 : y + h + 11} textAnchor="middle" fontSize="10" fontWeight="700" fill="#ddd">{fmt(b.v)}</text>
+              <text x={x + (W - 14) / 2} y={H + 12} textAnchor="middle" fontSize="9" fill="#777">{b.et}</text>
+            </g>
+          )
+        })}
+      </svg>
+    </div>
+  )
+}
+
 const fecha = (s: string | null) =>
   s ? new Date(s).toLocaleString('es-MX', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'
 
@@ -242,12 +272,10 @@ export default function OficinaPage() {
                 <div key={pregunta} style={{ marginBottom: 6 }}>
                   <div style={{ fontSize: 12, fontWeight: 700 }}>{pregunta} <span style={{ color }}>{marca}</span></div>
                   <div style={{ fontSize: 11, color: '#aaa' }}>{texto}</div>
+                  {pregunta.startsWith('3.') && d.calidad_empresa && <GraficaFlujoCaja anios={d.calidad_empresa.fcf_consistente.anios} ttm={d.calidad_empresa.fcf_consistente.ttm} fuente={d.calidad_empresa.fuente_flujo ?? null} />}
                 </div>
               )
             })}
-            {d.calidad_empresa.fcf_consistente.anios.length > 0 && (
-              <div style={{ fontSize: 11, color: '#777' }}>Flujo de caja libre por año{d.calidad_empresa.fuente_flujo ? ` (${d.calidad_empresa.fuente_flujo === 'webull' ? 'Webull' : 'Finnhub'})` : ''}: {d.calidad_empresa.fcf_consistente.anios.map(a => `${a.fy.replace('fy', '')}: ${a.valor >= 0 ? '+' : '−'}`).join(' · ')}{d.calidad_empresa.fcf_consistente.ttm !== null ? ` · 12 meses: ${d.calidad_empresa.fcf_consistente.ttm >= 0 ? '+' : '−'}` : ''}</div>
-            )}
             <div style={{ fontSize: 11, color: '#777', marginTop: 4 }}>Tamaño, antigüedad (5 años) y flujo de caja libre bloquean la compra; el resto es advertencia.</div>
             {d.calidad_empresa.avisos.map((x, i) => <div key={i} style={{ fontSize: 11, color: C.warning, marginTop: 3 }}>• {x}</div>)}
             </>)}
