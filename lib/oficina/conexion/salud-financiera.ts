@@ -60,7 +60,14 @@ function medirFlujo(reportado: unknown, metric: unknown, avisos: string[], webul
   const ttm = m === null ? null : num(m['freeCashFlowTTM']);
   let anual: number | null = null;
   let fy: string | null = null;
-  if (reportado !== undefined && reportado !== null) {
+  // v0.117 (Webull primero): el último año fiscal sale del flujo de caja anual de Webull (cfo + capex), el mismo que usa la pregunta 3 y su gráfica, para que ambas muestren el mismo año y signo.
+  // Si Webull no trae años, Finnhub (reporte anual y luego stock/metric) como antes.
+  const filas = (Array.isArray(objeto(webull)?.['annual']) ? (objeto(webull)!['annual'] as unknown[]) : []).map(objeto)
+    .filter((x): x is Record<string, unknown> => x !== null && num(x['fiscalYear']) !== null && num(x['fcf']) !== null)
+    .sort((a, b) => (num(a['fiscalYear']) as number) - (num(b['fiscalYear']) as number));
+  const u = filas.at(-1);
+  if (u !== undefined) { anual = num(u['fcf']); fy = `fy${String(u['fiscalYear'])}`; }
+  if (anual === null && reportado !== undefined && reportado !== null) {
     const r = itemsDesdeFinnhub({ reportado }, { generado_en: new Date().toISOString() });
     if (r.ok) {
       const fcf = r.items.map(i => ({ i, m: /^flujo_caja_libre_(fy(\d{4}))$/.exec(i.id) })).filter(x => x.m !== null && num(x.i.valor) !== null)
@@ -71,14 +78,6 @@ function medirFlujo(reportado: unknown, metric: unknown, avisos: string[], webul
   if (anual === null && m !== null) {
     const a = num(m['freeCashFlowAnnual']);
     if (a !== null) { anual = a; fy = 'anual (proveedor)'; }
-  }
-  // v0.103: si Finnhub no trae el último año fiscal, el flujo de caja libre anual de Webull (/api/webull/cash-flow: cfo + capex) lo completa
-  if (anual === null) {
-    const filas = (Array.isArray(objeto(webull)?.['annual']) ? (objeto(webull)!['annual'] as unknown[]) : []).map(objeto)
-      .filter((x): x is Record<string, unknown> => x !== null && num(x['fiscalYear']) !== null && num(x['fcf']) !== null)
-      .sort((a, b) => (num(a['fiscalYear']) as number) - (num(b['fiscalYear']) as number));
-    const u = filas.at(-1);
-    if (u !== undefined) { anual = num(u['fcf']); fy = `fy${String(u['fiscalYear'])}`; }
   }
   return { estado: estadoDe([ttm, anual]), ttm, anual, fy };
 }

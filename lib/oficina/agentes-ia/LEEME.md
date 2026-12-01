@@ -782,3 +782,8 @@ La recompra de ORCL en PMP salía NO_EVALUABLE por tres causas:
 2. **PMP-10 «no se declara si la recompra tiene análisis propios»**: el Orquestador nunca lo informaba. `conAnalisisPresentes` pone `recompra_con_analisis_propios = true` cuando la corrida es de recompra y tiene al menos un análisis ok (lo declarado antes no se pisa).
 3. **Técnico «cita una cifra sin evidencia»**: la IA escribía un hallazgo con una cifra (p. ej. «el cierre 336.56…») y dejaba `evidencia` vacía; fallaba 2 veces. `repararEvidenciaPorCifras` (validar-tecnico.ts) agrega la evidencia con los datos calculados cuyo valor aparece escrito en el texto; no inventa nada y si no hay coincidencia sigue rechazando.
 - Tests: analisis-presentes.test.ts (PMP-10) y validadores.test.ts (reparación de evidencia).
+
+## v0.117 — Salud financiera y pregunta 3 miran el mismo año (1-dic)
+- Revisión del punto «la salud financiera de PMP y la pregunta 3 pueden contradecirse»: no hay un choque de reglas (la salud obligatoria de PMP es más estricta a propósito: ganancias y flujo positivos, TTM y último año; «mixto» pasa), pero las dos pantallas leían el flujo de caja de fuentes distintas (salud: Finnhub primero, p. ej. «fy2025»; pregunta 3: Webull, «fy2026») y podían mostrar años y signos diferentes.
+- `medirFlujo` (salud-financiera.ts) ahora toma el último año fiscal de Webull primero (mismo dato de la pregunta 3 y su gráfica) y Finnhub como respaldo. El TTM sigue siendo el de Finnhub (Webull no lo trae).
+- La excepción de tendencia clara de la pregunta 3 NO relaja la salud obligatoria de PMP: un último año con flujo negativo y TTM no positivo sigue sin comprarse en PMP.

@@ -91,3 +91,18 @@ describe('financieras (v0.79): el flujo de caja libre no cuenta, basta con ganan
     expect(r).toMatchObject({ financiera: false, resumen: 'mixta' });
   });
 });
+
+describe('v0.117: el último año de flujo de caja sale primero de Webull (el mismo de la pregunta 3)', () => {
+  const wb = { success: true, annual: [{ fiscalYear: 2025, fcf: 121e6 }, { fiscalYear: 2026, fcf: 500e6 }] };
+  const income = { ttm: { netIncome: 10 }, annual: [{ fiscalYear: 2026, netIncome: 5 }] };
+  it('con Webull y Finnhub a la vez manda Webull (año y valor)', () => {
+    const r = evaluarSaludFinanciera({ income_statement: income, webull_cash_flow: wb, finnhub_metric: { metric: { freeCashFlowTTM: 1 } }, finnhub_reportado: undefined });
+    expect(r.flujo_caja.fy).toBe('fy2026');
+    expect(r.flujo_caja.anual).toBe(500e6);
+    expect(r.flujo_caja.estado).toBe('positivo');
+  });
+  it('sin Webull sigue el respaldo de Finnhub (freeCashFlowAnnual)', () => {
+    const r = evaluarSaludFinanciera({ income_statement: income, webull_cash_flow: null, finnhub_metric: { metric: { freeCashFlowTTM: 1, freeCashFlowAnnual: 7 } } });
+    expect(r.flujo_caja.anual).toBe(7);
+  });
+});
