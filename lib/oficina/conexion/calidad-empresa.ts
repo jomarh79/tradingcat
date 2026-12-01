@@ -153,7 +153,7 @@ export function evaluarCalidadEmpresa(e: EntradaCalidad): CalidadEmpresa {
     fuente_flujo = fcf.length > 0 ? 'estado_resultados' : null;
   }
   const M = financiera ? 'Utilidad neta' : 'Flujo de caja libre', mDe = financiera ? 'La utilidad neta' : 'El flujo de caja libre', mmin = financiera ? 'la utilidad neta' : 'el flujo de caja libre', pos = financiera ? 'positiva' : 'positivo';
-  const notaBanco = financiera ? ' (en bancos el flujo de caja libre no mide la generación real de caja; el CET1 no se evalúa, no hay dato)' : '';
+  const notaBanco = financiera ? ' En bancos el flujo de caja libre no mide la generación real de caja; el CET1 no se evalúa (no hay dato).' : '';
   fcf.sort((a, b) => b.fy.localeCompare(a.fy));
   // Ventana de 5 años fiscales seguidos desde el más reciente: un año que falte en la fuente cuenta como dato que falta, no se salta (así no se mezclan años lejanos)
   const ultimoFy = fcf.length > 0 ? Number((fcf[0] as { fy: string }).fy.slice(2)) : null;

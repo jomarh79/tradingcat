@@ -101,7 +101,7 @@ function GraficaFlujoCaja({ anios, ttm, fuente, metrica }: { anios: { fy: string
   const fmt = (v: number) => { const m = v / 1e6; return Math.abs(m) >= 1000 ? `${(m / 1000).toFixed(1)}B` : `${Math.round(m).toLocaleString('en-US')}M` }
   return (
     <div style={{ margin: '4px 0 8px' }}>
-      <div style={{ fontSize: 11, color: '#888', marginBottom: 2 }}>{metrica === 'utilidad_neta' ? 'Utilidad neta anual (bancos y financieras)' : 'Flujo de caja libre anual'} (USD){fuente ? ` · ${fuente === 'finnhub' ? 'Finnhub' : 'Webull'}` : ''}</div>
+      <div style={{ fontSize: 11, color: '#888', marginBottom: 2 }}>{metrica === 'utilidad_neta' ? 'Utilidad neta anual' : 'Flujo de caja libre anual'} (USD){fuente ? ` · ${fuente === 'finnhub' ? 'Finnhub' : 'Webull'}` : ''}</div>
       <svg width="100%" viewBox={`0 0 ${barras.length * W + 8} ${H + 16}`} style={{ maxWidth: barras.length * W + 8, display: 'block' }} role="img" aria-label="Flujo de caja libre por año">
         <line x1="0" x2={barras.length * W + 8} y1={base} y2={base} stroke="#333" strokeWidth="1" />
         {barras.map((b, i) => {
@@ -276,7 +276,7 @@ export default function OficinaPage() {
                 </div>
               )
             })}
-            <div style={{ fontSize: 11, color: '#777', marginTop: 4 }}>Tamaño, antigüedad (5 años) y flujo de caja libre bloquean la compra; el resto es advertencia.</div>
+            <div style={{ fontSize: 11, color: '#777', marginTop: 4 }}>Tamaño, antigüedad (5 años) y {d.calidad_empresa?.fcf_consistente.metrica === 'utilidad_neta' ? 'utilidad neta' : 'flujo de caja libre'} bloquean la compra; el resto es advertencia.</div>
             {d.calidad_empresa.avisos.map((x, i) => <div key={i} style={{ fontSize: 11, color: C.warning, marginTop: 3 }}>• {x}</div>)}
             </>)}
           </Seccion>
