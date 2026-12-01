@@ -106,7 +106,7 @@ export function riesgoPaisDe(ref: Record<string, unknown>): RiesgoPaisDetalle | 
 export interface ReglaCalidadDetalle { estado: string | null; texto: string | null }
 export interface CalidadEmpresaDetalle {
   tamano: string | null; capitalizacion_millones: number | null; historial_anios: number | null;
-  tamano_regla: ReglaCalidadDetalle; historial_regla: ReglaCalidadDetalle; fcf_consistente: ReglaCalidadDetalle & { anios: { fy: string; valor: number }[]; positivos: number | null; ttm: number | null }; autofinanciado: ReglaCalidadDetalle;
+  tamano_regla: ReglaCalidadDetalle; historial_regla: ReglaCalidadDetalle; fcf_consistente: ReglaCalidadDetalle & { anios: { fy: string; valor: number }[]; positivos: number | null; ttm: number | null; metrica: 'fcf' | 'utilidad_neta' }; autofinanciado: ReglaCalidadDetalle;
   fuente_flujo: string | null;
   avisos: string[];
 }
@@ -119,7 +119,7 @@ export function calidadEmpresaDe(ref: Record<string, unknown>): CalidadEmpresaDe
   return {
     tamano: txt(x['tamano']), capitalizacion_millones: n(x['capitalizacion_millones']), historial_anios: n(x['historial_anios']),
     tamano_regla: regla(x['tamano_regla']), historial_regla: regla(x['historial_regla']),
-    fcf_consistente: { ...regla(f), anios: arr(f['anios']).filter(esObj).map(a => ({ fy: txt(a['fy']) ?? '', valor: n(a['valor']) ?? 0 })), positivos: n(f['positivos']), ttm: n(f['ttm']) },
+    fcf_consistente: { ...regla(f), anios: arr(f['anios']).filter(esObj).map(a => ({ fy: txt(a['fy']) ?? '', valor: n(a['valor']) ?? 0 })), positivos: n(f['positivos']), ttm: n(f['ttm']), metrica: f['metrica'] === 'utilidad_neta' ? 'utilidad_neta' : 'fcf' },
     autofinanciado: regla(x['autofinanciado']), fuente_flujo: txt(x['fuente_flujo']), avisos: arr(x['avisos']).map(textoCorto),
   };
 }

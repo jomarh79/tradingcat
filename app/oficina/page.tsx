@@ -70,7 +70,7 @@ interface Detalle {
   recompra?: { portafolio: 'PMP' | 'PLP'; monto: string | null; disparada: boolean; por_stop: boolean; por_senal: boolean; precio_actual: string | null; stop: string | null; senales_cumplidas: string[]; faltantes: string[] } | null
   entrada_pcp?: { confirmada: boolean; senales_minimas: number | null; fuerza: string | null; no_evaluables: string[]; cumplidas: { id: string; detalle: string }[] } | null
   preguntas_negocio?: { como_gana_dinero: { estado: string | null; frases: string[]; texto: string | null }; ventaja_competitiva: { estado: string | null; existe: string | null; cual: string | null; texto: string | null }; modelo: string | null; avisos: string[] } | null
-  calidad_empresa?: { tamano: string | null; capitalizacion_millones: number | null; historial_anios: number | null; tamano_regla: { estado: string | null; texto: string | null }; historial_regla: { estado: string | null; texto: string | null }; fcf_consistente: { estado: string | null; texto: string | null; anios: { fy: string; valor: number }[]; positivos: number | null; ttm: number | null }; autofinanciado: { estado: string | null; texto: string | null }; fuente_flujo?: string | null; avisos: string[] } | null
+  calidad_empresa?: { tamano: string | null; capitalizacion_millones: number | null; historial_anios: number | null; tamano_regla: { estado: string | null; texto: string | null }; historial_regla: { estado: string | null; texto: string | null }; fcf_consistente: { estado: string | null; texto: string | null; anios: { fy: string; valor: number }[]; positivos: number | null; ttm: number | null; metrica?: 'fcf' | 'utilidad_neta' }; autofinanciado: { estado: string | null; texto: string | null }; fuente_flujo?: string | null; avisos: string[] } | null
   salud_financiera?: { resumen: string | null; texto: string | null; financiera?: boolean; industria?: string | null; ganancias: { estado: string | null; ttm: number | null; anual: number | null; fy: string | null }; flujo_caja: { estado: string | null; ttm: number | null; anual: number | null; fy: string | null }; avisos: string[] } | null
   dividendo_pmp?: { estado: string | null; texto: string | null; rendimiento_actual: number | null; rendimiento_promedio: number | null; puntos: number | null; anios_cubiertos: number | null; ultimo_dividendo: { fecha: string | null; monto: number | null } | null } | null
   valuacion?: { anios: number | null; pe_objetivo: number | null; origen_pe: string | null; eps: number | null; origen_eps: string | null; precio_objetivo: number | null; cierre: number | null; ganancia_total_pct: number | null; ganancia_anualizada_pct: number | null; fecha: string | null; motivo: string | null; avisos: string[]; per: { per_actual: number | null; per_promedio: number | null; puntos: number | null; relacion: string | null; motivo: string | null } | null } | null
@@ -91,7 +91,7 @@ const COLOR_ESTADO: Record<string, string> = { completada: C.success, bloqueada:
 const COLOR_AGENTE: Record<string, string> = { ok: C.success, error: C.danger, ausente: C.warning, no_ejecutado: '#666' }
 
 /** v0.109: flujo de caja libre por año como barras (verde positivo, rojo negativo), de más antiguo a más reciente; al final los últimos 12 meses si existen. Valores en USD → millones. */
-function GraficaFlujoCaja({ anios, ttm, fuente }: { anios: { fy: string; valor: number }[]; ttm: number | null; fuente: string | null }) {
+function GraficaFlujoCaja({ anios, ttm, fuente, metrica }: { anios: { fy: string; valor: number }[]; ttm: number | null; fuente: string | null; metrica?: 'fcf' | 'utilidad_neta' }) {
   const barras = [...anios].sort((a, b) => a.fy.localeCompare(b.fy)).map(a => ({ et: a.fy.replace(/^fy/i, 'FY'), v: a.valor }))
   if (ttm !== null) barras.push({ et: '12 m', v: ttm })
   if (barras.length === 0) return null
@@ -101,7 +101,7 @@ function GraficaFlujoCaja({ anios, ttm, fuente }: { anios: { fy: string; valor: 
   const fmt = (v: number) => { const m = v / 1e6; return Math.abs(m) >= 1000 ? `${(m / 1000).toFixed(1)}B` : `${Math.round(m).toLocaleString('en-US')}M` }
   return (
     <div style={{ margin: '4px 0 8px' }}>
-      <div style={{ fontSize: 11, color: '#888', marginBottom: 2 }}>Flujo de caja libre anual (USD){fuente ? ` · ${fuente === 'webull' ? 'Webull' : 'Finnhub'}` : ''}</div>
+      <div style={{ fontSize: 11, color: '#888', marginBottom: 2 }}>{metrica === 'utilidad_neta' ? 'Utilidad neta anual (bancos y financieras)' : 'Flujo de caja libre anual'} (USD){fuente ? ` · ${fuente === 'finnhub' ? 'Finnhub' : 'Webull'}` : ''}</div>
       <svg width="100%" viewBox={`0 0 ${barras.length * W + 8} ${H + 16}`} style={{ maxWidth: barras.length * W + 8, display: 'block' }} role="img" aria-label="Flujo de caja libre por año">
         <line x1="0" x2={barras.length * W + 8} y1={base} y2={base} stroke="#333" strokeWidth="1" />
         {barras.map((b, i) => {
@@ -272,7 +272,7 @@ export default function OficinaPage() {
                 <div key={pregunta} style={{ marginBottom: 6 }}>
                   <div style={{ fontSize: 12, fontWeight: 700 }}>{pregunta} <span style={{ color }}>{marca}</span></div>
                   <div style={{ fontSize: 11, color: '#aaa' }}>{texto}</div>
-                  {pregunta.startsWith('3.') && d.calidad_empresa && <GraficaFlujoCaja anios={d.calidad_empresa.fcf_consistente.anios} ttm={d.calidad_empresa.fcf_consistente.ttm} fuente={d.calidad_empresa.fuente_flujo ?? null} />}
+                  {pregunta.startsWith('3.') && d.calidad_empresa && <GraficaFlujoCaja anios={d.calidad_empresa.fcf_consistente.anios} ttm={d.calidad_empresa.fcf_consistente.ttm} fuente={d.calidad_empresa.fuente_flujo ?? null} metrica={d.calidad_empresa.fcf_consistente.metrica} />}
                 </div>
               )
             })}

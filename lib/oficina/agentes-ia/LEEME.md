@@ -760,3 +760,8 @@ Caso GOOG/MDB: el texto del Técnico decía «se cumple NIVEL_PASADO» pero el p
 - Los REIT (VICI, AMT…) reparten por ley casi toda su utilidad y crecen con deuda y emisión: es su modelo. La pregunta 4 sale «no aplica» (ni advertencia ni motivo de salida). La pregunta 3 (flujo de caja libre) se evalúa normal.
 - Se reconoce por: industria de Finnhub o industrias de Webull con «REIT», o por `REIT_POR_TICKER` (lista fija editable en conexion/calidad-empresa.ts, ~30 tickers; necesaria porque Finnhub suele clasificarlos solo como «Real Estate»). Un «Real Estate» no REIT (p. ej. CBRE) sigue evaluándose igual.
 - `evaluarCalidadEmpresa` recibe `ticker` e `industrias_webull`; analisis-guardado.ts los pasa.
+
+## v0.112 — Bancos: la pregunta 3 se mide con la utilidad neta (1-dic)
+- Bajo US GAAP los préstamos y activos de intermediación van en el flujo operativo de los bancos y lo hacen oscilar: el flujo de caja libre no mide su generación real de caja. En bancos y financieras (industria que `esIndustriaFinanciera` reconoce) la pregunta 3 ya no sale «no aplica»: usa la utilidad neta anual del estado de resultados de Webull con la misma regla (≥ 4 de 5 años positivos + últimos 12 meses positivos; misma excepción de tendencia clara de v0.110). Si la utilidad de los últimos 12 meses es negativa o hay pérdidas repetidas, no hay compra.
+- El CET1 (capital regulatorio) NO se evalúa: ni Webull ni Finnhub lo traen; el texto lo dice. La pregunta 4 sigue «no aplica» en bancos.
+- `fcf_consistente.metrica` ('fcf' | 'utilidad_neta') y `fuente_flujo: 'estado_resultados'`; la gráfica de /oficina cambia a «Utilidad neta anual (bancos y financieras)». analisis-guardado.ts pasa `income_statement` a `evaluarCalidadEmpresa`.

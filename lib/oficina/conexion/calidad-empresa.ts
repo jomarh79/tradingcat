@@ -29,11 +29,11 @@ export interface CalidadEmpresa {
   historial_anios: number | null;
   historial_regla: ReglaCalidad;
   /** Pregunta 3. */
-  fcf_consistente: ReglaCalidad & { anios: { fy: string; valor: number }[]; positivos: number; ttm: number | null };
+  fcf_consistente: ReglaCalidad & { anios: { fy: string; valor: number }[]; positivos: number; ttm: number | null; metrica: 'fcf' | 'utilidad_neta' };
   /** Pregunta 4. */
   autofinanciado: ReglaCalidad;
   /** De dónde salieron los años de flujo de caja. */
-  fuente_flujo: 'webull' | 'finnhub' | null;
+  fuente_flujo: 'webull' | 'finnhub' | 'estado_resultados' | null;
   avisos: string[];
 }
 
@@ -71,6 +71,8 @@ export function esReit(ticker: string | null | undefined, industria: string | nu
 
 interface EntradaCalidad {
   ticker?: string;
+  /** v0.112: estado de resultados de Webull ({annual:[{fiscalYear,netIncome}], ttm:{netIncome}}): en bancos la pregunta 3 se mide con la utilidad neta. */
+  income_statement?: unknown;
   /** Industrias del perfil de Webull (para reconocer REIT). */
   industrias_webull?: string[];
   /** profile2 de Finnhub: marketCapitalization (millones de USD) e ipo (fecha). */
@@ -138,29 +140,44 @@ export function evaluarCalidadEmpresa(e: EntradaCalidad): CalidadEmpresa {
       }
     } else avisos.push(`flujo de caja anual no legible: ${r.errores[0] ?? 'error'}`);
   }
+  // v0.112 (decisión de Jaime, 1-dic): en bancos y financieras el flujo de caja libre no mide la generación real de caja (los préstamos y activos de intermediación van en el flujo operativo bajo US GAAP y oscilan mucho);
+  // la pregunta 3 se responde con la UTILIDAD NETA anual (misma regla: 4 de 5 años positivos + últimos 12 meses positivos, con la misma excepción de tendencia clara). El CET1 no se evalúa: ni Webull ni Finnhub lo traen.
+  let ttm_serie: number | null = e.fcf_ttm ?? null;
+  if (financiera) {
+    fcf.length = 0;
+    const inc = objeto(e.income_statement);
+    for (const f of (Array.isArray(inc?.['annual']) ? (inc!['annual'] as unknown[]) : []).map(objeto)) {
+      if (f !== null && num(f['fiscalYear']) !== null && num(f['netIncome']) !== null) fcf.push({ fy: `fy${String(num(f['fiscalYear']))}`, valor: num(f['netIncome']) as number });
+    }
+    ttm_serie = num(objeto(inc?.['ttm'])?.['netIncome']);
+    fuente_flujo = fcf.length > 0 ? 'estado_resultados' : null;
+  }
+  const M = financiera ? 'Utilidad neta' : 'Flujo de caja libre', mDe = financiera ? 'La utilidad neta' : 'El flujo de caja libre', mmin = financiera ? 'la utilidad neta' : 'el flujo de caja libre', pos = financiera ? 'positiva' : 'positivo';
+  const notaBanco = financiera ? ' (en bancos el flujo de caja libre no mide la generación real de caja; el CET1 no se evalúa, no hay dato)' : '';
   fcf.sort((a, b) => b.fy.localeCompare(a.fy));
   // Ventana de 5 años fiscales seguidos desde el más reciente: un año que falte en la fuente cuenta como dato que falta, no se salta (así no se mezclan años lejanos)
   const ultimoFy = fcf.length > 0 ? Number((fcf[0] as { fy: string }).fy.slice(2)) : null;
   const ultimos = ultimoFy === null ? [] : fcf.filter(x => Number(x.fy.slice(2)) > ultimoFy - ANIOS_FCF);
   const positivos = ultimos.filter(x => x.valor > 0).length;
-  const ttm = e.fcf_ttm ?? null;
+  const ttm = ttm_serie;
   let fcf_regla: ReglaCalidad;
-  if (financiera) fcf_regla = { estado: 'no_aplica', texto: `Empresa financiera (${e.industria ?? ''}): el flujo de caja libre no es significativo; no se evalúa.` };
-  else {
+  {
     const faltan = ANIOS_FCF - ultimos.length;
     const maxPosibles = positivos + faltan;
-    if (ttm !== null && ttm <= 0) fcf_regla = { estado: 'incumple', texto: `El flujo de caja libre de los últimos 12 meses no es positivo: no hay compra.` };
+    if (ttm !== null && ttm <= 0) fcf_regla = { estado: 'incumple', texto: `${mDe} de los últimos 12 meses no es ${pos}: no hay compra.${notaBanco}` };
     else if (faltan === 0 && maxPosibles < ANIOS_FCF_POSITIVOS_MIN && ttm !== null && tendenciaFcfClara(ultimos)) {
-      fcf_regla = { estado: 'advertencia', texto: `Flujo de caja libre positivo en ${positivos} de los últimos ${ANIOS_FCF} años, pero con tendencia clara: los 3 últimos años son positivos y crecientes, los últimos 12 meses son positivos y las pérdidas anteriores son pequeñas frente al último año. Se aprueba con advertencia.` };
+      fcf_regla = { estado: 'advertencia', texto: `${M} ${pos} en ${positivos} de los últimos ${ANIOS_FCF} años, pero con tendencia clara: los 3 últimos años son positivos y crecientes, los últimos 12 meses son positivos y las pérdidas anteriores son pequeñas frente al último año. Se aprueba con advertencia.` };
     }
-    else if (maxPosibles < ANIOS_FCF_POSITIVOS_MIN) fcf_regla = { estado: 'incumple', texto: `Flujo de caja libre positivo en ${positivos} de ${ultimos.length} años leídos; se exigen ${ANIOS_FCF_POSITIVOS_MIN} de ${ANIOS_FCF}: no hay compra.` };
+    else if (maxPosibles < ANIOS_FCF_POSITIVOS_MIN) fcf_regla = { estado: 'incumple', texto: `${M} ${pos} en ${positivos} de ${ultimos.length} años leídos; se exigen ${ANIOS_FCF_POSITIVOS_MIN} de ${ANIOS_FCF}: no hay compra.${notaBanco}` };
     else if (faltan > 0) {
-      fcf_regla = { estado: 'sin_datos', texto: `No hay datos suficientes para confirmar el flujo de caja libre (${ultimos.length} de ${ANIOS_FCF} años).` };
+      fcf_regla = { estado: 'sin_datos', texto: `No hay datos suficientes para confirmar ${mmin} (${ultimos.length} de ${ANIOS_FCF} años).` };
     } else if (ttm === null) {
       // 4 de 5 años positivos y el proveedor no trae los últimos 12 meses: no bloquea (igual que la salud financiera desde v0.82), queda dicho en el texto
-      fcf_regla = { estado: 'cumple', texto: `Flujo de caja libre positivo en ${positivos} de los últimos ${ANIOS_FCF} años. No hay dato de los últimos 12 meses en el proveedor: revísalo a mano.` };
-    } else fcf_regla = { estado: 'cumple', texto: `Flujo de caja libre positivo en ${positivos} de los últimos ${ANIOS_FCF} años y en los últimos 12 meses.` };
+      fcf_regla = { estado: 'cumple', texto: `${M} ${pos} en ${positivos} de los últimos ${ANIOS_FCF} años. No hay dato de los últimos 12 meses en el proveedor: revísalo a mano.` };
+    } else fcf_regla = { estado: 'cumple', texto: `${M} ${pos} en ${positivos} de los últimos ${ANIOS_FCF} años y en los últimos 12 meses.` };
   }
+
+  if (financiera && (fcf_regla.estado === 'cumple' || fcf_regla.estado === 'advertencia')) fcf_regla = { ...fcf_regla, texto: fcf_regla.texto + notaBanco };
 
   // Pregunta 4: ¿crece con su propio efectivo? Últimos 3 años: el flujo operativo cubre las inversiones (FCF ≥ 0) y el financiamiento neto no es una entrada de dinero recurrente.
   let auto: ReglaCalidad;
@@ -179,7 +196,7 @@ export function evaluarCalidadEmpresa(e: EntradaCalidad): CalidadEmpresa {
     }
   }
 
-  return { tamano, capitalizacion_millones: cap, tamano_regla, historial_anios: historial, historial_regla, fcf_consistente: { ...fcf_regla, anios: ultimos, positivos, ttm }, autofinanciado: auto, fuente_flujo, avisos };
+  return { tamano, capitalizacion_millones: cap, tamano_regla, historial_anios: historial, historial_regla, fcf_consistente: { ...fcf_regla, anios: ultimos, positivos, ttm, metrica: financiera ? 'utilidad_neta' : 'fcf' }, autofinanciado: auto, fuente_flujo, avisos };
 }
 
 /** ¿Algo de la calidad impide comprar? Lo usa el Motor: tamaño, historial y flujo de caja libre. Las advertencias no bloquean. */

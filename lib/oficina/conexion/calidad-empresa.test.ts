@@ -63,8 +63,8 @@ describe('v0.99: filtro de calidad', () => {
     // FCF sin datos NO bloquea
     expect(bloqueosCalidad(eval1({ finnhub_reportado: dos })).sin_datos).toEqual([]);
   });
-  it('financiera: el flujo de caja no aplica', () => {
-    expect(eval1({ industria: 'Banking', fcf_ttm: -9 }).fcf_consistente.estado).toBe('no_aplica');
+  it('financiera: ya no usa el flujo de caja (v0.112 usa la utilidad neta); sin estado de resultados queda sin datos', () => {
+    expect(eval1({ industria: 'Banking', fcf_ttm: -9 }).fcf_consistente.estado).toBe('sin_datos');
   });
   it('crecimiento financiado con deuda/acciones = advertencia (no bloquea)', () => {
     const fin = reportado(anual(2025, 100, 40, 50), anual(2024, 90, 40, 60), anual(2023, 80, 40, 70), anual(2022, 70, 40, 0), anual(2021, 60, 40, 0));
@@ -188,5 +188,27 @@ describe('v0.111: REIT — la pregunta 4 no aplica', () => {
     expect(c.fcf_consistente.estado).toBe('cumple');
     const nr = evaluarCalidadEmpresa({ ticker: 'XYZ', perfil: perfil(90_000), webull_cash_flow: wb, fcf_ttm: 100e6, industria: 'Technology', ahora: AHORA });
     expect(nr.autofinanciado.estado).toBe('advertencia');
+  });
+});
+
+describe('v0.112: bancos — la pregunta 3 se mide con la utilidad neta', () => {
+  const inc = (anuales: number[], ttm: number | null) => ({ annual: anuales.map((n, i) => ({ fiscalYear: 2022 + i, netIncome: n * 1e6 })), ttm: ttm === null ? {} : { netIncome: ttm * 1e6 } });
+  const banco = (anuales: number[], ttm: number | null) => evaluarCalidadEmpresa({ ticker: 'JPM', perfil: perfil(600_000), income_statement: inc(anuales, ttm), fcf_ttm: -50e9, industria: 'Banking', ahora: AHORA });
+  it('utilidad neta positiva 5 de 5 años y 12 meses: cumple aunque el flujo de caja sea negativo', () => {
+    const c = banco([37000, 48000, 50000, 58000, 54000], 55000);
+    expect(c.fcf_consistente).toMatchObject({ estado: 'cumple', metrica: 'utilidad_neta', positivos: 5 });
+    expect(c.fcf_consistente.texto).toContain('Utilidad neta positiva');
+    expect(c.fcf_consistente.texto).toContain('CET1');
+    expect(c.fuente_flujo).toBe('estado_resultados');
+  });
+  it('utilidad neta con pérdidas repetidas: no hay compra', () => {
+    expect(banco([-1000, -500, 200, 300, 400], 450).fcf_consistente.estado).toBe('incumple');
+  });
+  it('utilidad neta de los últimos 12 meses negativa: no hay compra', () => {
+    expect(banco([10, 11, 12, 13, 14], -5).fcf_consistente.estado).toBe('incumple');
+  });
+  it('la pregunta 4 sigue sin aplicar en bancos y una empresa normal sigue con flujo de caja', () => {
+    expect(banco([10, 11, 12, 13, 14], 15).autofinanciado.estado).toBe('no_aplica');
+    expect(evaluarCalidadEmpresa({ perfil: perfil(600_000), finnhub_reportado: cincoBuenos, fcf_ttm: 5, industria: 'Technology', ahora: AHORA }).fcf_consistente.metrica).toBe('fcf');
   });
 });
