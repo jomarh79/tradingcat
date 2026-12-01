@@ -745,3 +745,6 @@ Caso GOOG/MDB: el texto del Técnico decía «se cumple NIVEL_PASADO» pero el p
 - PLP con posición abierta: mismas 4 preguntas y misma regla que PCP/PMP (un NO claro → `VENDER`, regla `PLP-CALIDAD-SALIDA`, plan de salida total pendiente de autorización). Solo en posición abierta: las recompras de PLP no lo leen ni llaman a la IA.
 - analisis-guardado.ts: `quiereCalidad` (PCP, PMP, o PLP que no sea recompra) lee perfil, Webull cash-flow/company-profile y calcula calidad; corrida.ts amplía el bloque de v0.106 y los passthrough a PLP abierta. La compra/entrada de PLP no cambia (el filtro de compra sigue solo en PCP y PMP).
 - Test: 1 caso PLP en corrida.test.ts.
+
+## v0.108 — «Reglas del Auditor» oculta también las «anteriores a la regla» (30-nov)
+- app/oficina/page.tsx: GLB-01 «ANTERIOR A REGLA» (posición abierta antes de la vigencia) ya no cuenta como regla no cumplida. Solo se listan incumple y no evaluable; si no hay ninguna, la sección no aparece.

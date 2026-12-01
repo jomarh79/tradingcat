@@ -266,7 +266,7 @@ export default function OficinaPage() {
 
         {/* v0.103: las reglas del Auditor solo se muestran si alguna NO se cumple (incumple, no evaluable...). Si todas cumplen, la sección no aparece. */}
         {(() => {
-          const OK = ['cumple', 'no_aplica', 'delegada', 'informativo']
+          const OK = ['cumple', 'no_aplica', 'anterior_a_regla', 'delegada', 'informativo']   // v0.108: «anterior a la regla» (posición abierta antes de su vigencia) tampoco es un incumplimiento
           const problemas = d.reglas_auditor.filter(r => !OK.includes(r.resultado))
           if (d.reglas_auditor.length > 0 && problemas.length === 0) return null
           return (
