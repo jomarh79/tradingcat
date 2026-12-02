@@ -464,7 +464,20 @@ export default function WatchlistIAPage() {
     if (!confirm(`¿Quitar ${ticker} de la watchlist?`)) return
     const { error } = await supabase.from('watchlist').delete().eq('id', id)
     if (error) { alert('No se pudo eliminar: ' + error.message); return }
+    const quedaOtraFila = list.some(i => i.id !== id && i.ticker.toUpperCase() === ticker.toUpperCase())
     setList(prev => prev.filter(i => i.id !== id))
+    // v0.120: al dejar de seguir el ticker se borran sus corridas de la Oficina (el historial crece sin parar), salvo que tenga una posición abierta
+    if (quedaOtraFila) return
+    try {
+      const { data: { session } } = await supabase.auth.getSession()
+      if (!session) return
+      const res = await fetch(`/api/oficina/corridas?ticker=${encodeURIComponent(ticker)}`, { method: 'DELETE', headers: { Authorization: `Bearer ${session.access_token}` } })
+      const j = await res.json().catch(() => null) as { ok?: boolean; borrado?: boolean; motivo?: string; corridas?: number; analisis?: number; error?: string } | null
+      if (!res.ok || !j?.ok) alert(`${ticker} salió de la watchlist, pero no se pudieron borrar sus corridas de la Oficina: ${j?.error ?? 'error desconocido'}`)
+      else if (j.borrado === false && j.motivo === 'posicion_abierta') alert(`${ticker} salió de la watchlist. Sus corridas de la Oficina se conservan porque tiene una posición abierta.`)
+    } catch (e) {
+      console.error('borrar corridas de la Oficina', e instanceof Error ? e.name : 'error')
+    }
   }
 
   const toggleFavorite = async (id: number, current: boolean | null) => {

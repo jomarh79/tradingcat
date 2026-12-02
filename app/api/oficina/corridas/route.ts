@@ -3,6 +3,8 @@ import { createClient } from '@supabase/supabase-js'
 import { isOwnerRequest } from '@/lib/api-auth'
 import { detalleCorrida, listarCorridas } from '@/lib/oficina/conexion/corridas-lectura'
 import type { ClienteLectura } from '@/lib/oficina/conexion/corridas-lectura'
+import { borrarCorridasDeTicker } from '@/lib/oficina/conexion/corridas-borrado'
+import type { ClienteBorrado } from '@/lib/oficina/conexion/corridas-borrado'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -47,4 +49,24 @@ export async function GET(request: Request) {
     console.error('oficina/corridas: error inesperado', e instanceof Error ? e.name : 'desconocido')
     return NextResponse.json({ ok: false, error: 'Error inesperado' }, { status: 500 })
   }
+}
+
+/**
+ * DELETE /api/oficina/corridas?ticker=GKOS → borra las corridas y los análisis de ese ticker en la Oficina (se llama al quitarlo de la watchlist).
+ * NO borra nada si el ticker tiene una posición abierta. No toca el expediente (ficha y tesis aprobadas).
+ * Usa la sesión del usuario (el RLS aplica); si la base de datos no permite borrar, lo dice en el error.
+ */
+export async function DELETE(request: Request) {
+  if (!(await isOwnerRequest(request))) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
+  const authorization = request.headers.get('authorization')
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  if (!authorization) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
+  if (!url || !anon) return NextResponse.json({ ok: false, error: 'Servidor sin configurar' }, { status: 500 })
+  const cliente = createClient(url, anon, {
+    global: { headers: { Authorization: authorization } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  }) as unknown as ClienteBorrado
+  const r = await borrarCorridasDeTicker(cliente, new URL(request.url).searchParams.get('ticker'))
+  return r.ok ? NextResponse.json(r) : NextResponse.json(r, { status: 500 })
 }
