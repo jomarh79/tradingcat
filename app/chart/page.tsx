@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useMemo, Suspense, useCallback } from 'rea
 import { useSearchParams } from 'next/navigation'
 import {
   createChart, CandlestickSeries, HistogramSeries, LineSeries,
-  createSeriesMarkers, ColorType, IChartApi,
+  createSeriesMarkers, ColorType, LineStyle, IChartApi,
 } from 'lightweight-charts'
 import { supabase } from '@/lib/supabase'
 import { rsiSeries, macdSeries, adxSeries, koncordeSeries, detectCandlePatterns, mogalefBandsSeries } from '@/lib/indicators'
@@ -289,20 +289,28 @@ function useTickerData<T>(ticker: string, load: (sym: string) => Promise<T | nul
   return data
 }
 
-// Cambia el ancho del gráfico cuando cambia el contenedor (también al colapsar el sidebar)
-function observeWidth(el: HTMLElement, chart: IChartApi) {
-  const ro = new ResizeObserver(() => chart.applyOptions({ width: el.clientWidth }))
-  ro.observe(el)
-  return () => ro.disconnect()
-}
-
-// Mini gráfica independiente para cada ratio — línea + marca punteada en el valor actual
+// Mini gráfica de cada ratio — mismo estilo que "Dividendo vs precio": 10 años diarios; verde si el ratio está por encima
+// de su promedio de 10 años y rojo si está por debajo. Líneas: promedio 10A, promedio 5A, máximo y mínimo.
 function RatioMiniChart({ title, color, data }: { title: string; color: string; data: RatioPoint[] }) {
   const ref = useRef<HTMLDivElement>(null)
 
+  const stats = useMemo(() => {
+    if (!data || data.length === 0) return null
+    const cutoff5 = Date.now() / 1000 - 5 * 365 * 86400
+    let sum = 0, sum5 = 0, n5 = 0
+    let max = data[0].value, min = data[0].value
+    for (const p of data) {
+      sum += p.value
+      if (p.time >= cutoff5) { sum5 += p.value; n5++ }
+      if (p.value > max) max = p.value
+      if (p.value < min) min = p.value
+    }
+    return { avg10: sum / data.length, avg5: n5 > 0 ? sum5 / n5 : null, max, min, latest: data[data.length - 1].value }
+  }, [data])
+
   useEffect(() => {
     const el = ref.current
-    if (!el || !data || data.length === 0) return
+    if (!el || !data || data.length === 0 || !stats) return
 
     const chart = createChart(el, {
       layout: { background: { type: ColorType.Solid, color: '#080808' }, textColor: '#999' },
@@ -313,18 +321,19 @@ function RatioMiniChart({ title, color, data }: { title: string; color: string; 
       timeScale: { borderColor: '#222' },
     })
 
+    // Una sola serie: cada punto lleva su color según el promedio de 10 años (verde arriba, rojo abajo)
     const line = chart.addSeries(LineSeries, {
-      color, lineWidth: 2, lastValueVisible: false, priceLineVisible: false,
+      lineWidth: 2, lastValueVisible: true, priceLineVisible: false,
+      priceFormat: { type: 'custom', formatter: (v: number) => v.toFixed(2), minMove: 0.01 },
     })
-    line.setData(data as any)
+        line.setData(data.map(p => ({ time: p.time, value: p.value, color: p.value <= stats.avg10 ? C.success : C.danger })) as any)
 
-    const current = data[data.length - 1]?.value
-    if (current != null) {
-      line.createPriceLine({
-        price: current, color: '#3b82f6', lineWidth: 1, lineStyle: 2,
-        axisLabelVisible: false, title: 'Actual',
-      })
+    line.createPriceLine({ price: stats.avg10, color: C.accent, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: 'Prom 10A' })
+    if (stats.avg5 != null) {
+      line.createPriceLine({ price: stats.avg5, color: C.warning, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: 'Prom 5A' })
     }
+    line.createPriceLine({ price: stats.max, color: '#ffffff', lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: false, title: 'Máx' })
+    line.createPriceLine({ price: stats.min, color: '#ffffff', lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: false, title: 'Mín' })
 
     chart.timeScale().fitContent()
     const stopObserving = observeWidth(el, chart)
@@ -333,12 +342,22 @@ function RatioMiniChart({ title, color, data }: { title: string; color: string; 
       stopObserving()
       chart.remove()
     }
-  }, [data, color])
+  }, [data, stats])
 
   return (
     <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: 10 }}>
-      <div style={{ fontSize: 10, color: '#888', fontWeight: 700, marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-        {title}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, flexWrap: 'wrap', gap: 6 }}>
+        <div style={{ fontSize: 10, color: '#888', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span style={{ width: 8, height: 8, borderRadius: '50%', background: color, display: 'inline-block' }} />
+          {title}
+        </div>
+        {stats && (
+          <div style={{ fontSize: 10, color: '#666' }}>
+            Hoy: <span style={{ color: stats.latest <= stats.avg10 ? C.success : C.danger, fontWeight: 700 }}>{stats.latest.toFixed(2)}</span>
+            <span> · prom 10A {stats.avg10.toFixed(2)}</span>
+            {stats.avg5 != null && <span> · prom 5A {stats.avg5.toFixed(2)}</span>}
+          </div>
+        )}
       </div>
       {(!data || data.length === 0) ? (
         <div style={{ padding: 40, textAlign: 'center', color: '#444', fontSize: 11 }}>Sin datos suficientes</div>
@@ -1224,7 +1243,7 @@ useEffect(() => {
         {ticker && hasRatioCharts && (
           <div style={{ marginTop: 24 }}>
             <div style={{ fontSize: 11, color: '#666', fontWeight: 700, marginBottom: 10, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-              Ratios de valuación — últimos 10 años (línea punteada azul = valor actual)
+             Ratios de valuación — últimos 10 años (verde = debajo de su promedio de 10A, barato · rojo = arriba, caro · azul = prom 10A · amarillo = prom 5A · blancas = máx y mín)
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
