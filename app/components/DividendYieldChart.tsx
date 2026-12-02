@@ -74,6 +74,19 @@ function computeDailyYieldSeries(
   return out
 }
 
+// El historial que se dibuja es de 10 años, pero el promedio de referencia (y el color verde/rojo) es de los últimos 5
+const AVG_YEARS = 5
+
+function avgLastYears(points: YieldPoint[], years: number): number {
+  const cutoff = Date.now() / 1000 - years * 365 * 86400
+  let sum = 0, n = 0
+  for (const p of points) {
+    if (p.time >= cutoff) { sum += p.value; n++ }
+  }
+  if (n === 0) return points.reduce((s, p) => s + p.value, 0) / points.length // sin datos recientes: usa todo el historial
+  return sum / n
+}
+
 export default function DividendYieldChart({ ticker, years = 10, dailyCloses }: DividendYieldChartProps) {
   const ref = useRef<HTMLDivElement>(null)
   const [dividends, setDividends] = useState<{ date: string; amount: number }[]>([])
@@ -108,18 +121,16 @@ export default function DividendYieldChart({ ticker, years = 10, dailyCloses }: 
     [dividends, dailyCloses, years]
   )
 
-  // Promedio, máximo, mínimo y último valor: una sola pasada (antes se calculaban dos veces en sitios distintos)
+    // Máximo, mínimo y último valor del historial completo; el promedio es solo de los últimos AVG_YEARS años
   const stats = useMemo(() => {
     if (!points.length) return null
-    let sum = 0
     let max = points[0]
     let min = points[0]
     for (const p of points) {
-      sum += p.value
       if (p.value > max.value) max = p
       if (p.value < min.value) min = p
     }
-    return { avg: sum / points.length, max, min, latest: points[points.length - 1] }
+    return { avg: avgLastYears(points, AVG_YEARS), max, min, latest: points[points.length - 1] }
   }, [points])
 
   const hasChart = !loading && !error && points.length > 0
@@ -144,7 +155,7 @@ export default function DividendYieldChart({ ticker, years = 10, dailyCloses }: 
     })
 
     // Promedio histórico
-    const avg = data.reduce((sum, p) => sum + p.value, 0) / data.length
+        const avg = avgLastYears(data, AVG_YEARS)
 
     // Una sola serie donde cada punto lleva su propio color según el promedio (verde arriba, rojo abajo)
     const coloredData: LineData<UTCTimestamp>[] = data.map(p => ({
@@ -168,7 +179,7 @@ export default function DividendYieldChart({ ticker, years = 10, dailyCloses }: 
       lineWidth: 1,
       lineStyle: LineStyle.Dashed,
       axisLabelVisible: false, // quita la etiqueta flotante del eje derecho
-      title: 'Promedio',
+      title: 'Prom 5A',
     })
 
     // Líneas blancas en el punto más alto y más bajo
@@ -203,7 +214,7 @@ export default function DividendYieldChart({ ticker, years = 10, dailyCloses }: 
             Hoy: <span style={{ color: latest.value >= (avg || 0) ? C.success : C.danger, fontWeight: 700 }}>
               {latest.value.toFixed(2)}%
             </span>
-            {avg != null && <span> · promedio {avg.toFixed(2)}%</span>}
+              {avg != null && <span> · promedio {AVG_YEARS}A {avg.toFixed(2)}%</span>}
           </div>
         )}
       </div>
