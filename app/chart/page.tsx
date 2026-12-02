@@ -336,9 +336,9 @@ function RatioMiniChart({ title, color, data }: { title: string; color: string; 
     })
     line.setData(data.map(p => ({ time: p.time, value: p.value, color: p.value <= stats.avg5 ? C.success : C.danger })) as any)
 
-    line.createPriceLine({ price: stats.avg5, color: C.warning, lineWidth: 2, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: 'Prom 5A' })
+        line.createPriceLine({ price: stats.avg5, color: C.warning, lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: false, title: 'Prom 5A' })
     // Valor actual: la línea azul de siempre
-    line.createPriceLine({ price: stats.latest, color: '#3b82f6', lineWidth: 2, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: 'Actual' })
+    line.createPriceLine({ price: stats.latest, color: '#3b82f6', lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: false, title: 'Actual' })
     line.createPriceLine({ price: stats.max, color: '#ffffff', lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: false, title: 'Máx' })
     line.createPriceLine({ price: stats.min, color: '#ffffff', lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: false, title: 'Mín' })
 
