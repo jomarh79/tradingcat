@@ -289,6 +289,13 @@ function useTickerData<T>(ticker: string, load: (sym: string) => Promise<T | nul
   return data
 }
 
+// Cambia el ancho del gráfico cuando cambia el contenedor (también al colapsar el sidebar)
+function observeWidth(el: HTMLElement, chart: IChartApi) {
+  const ro = new ResizeObserver(() => chart.applyOptions({ width: el.clientWidth }))
+  ro.observe(el)
+  return () => ro.disconnect()
+}
+
 // Mini gráfica de cada ratio — mismo estilo que "Dividendo vs precio": 10 años diarios; verde si el ratio está por encima
 // de su promedio de 10 años y rojo si está por debajo. Líneas: promedio 10A, promedio 5A, máximo y mínimo.
 function RatioMiniChart({ title, color, data }: { title: string; color: string; data: RatioPoint[] }) {
