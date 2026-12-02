@@ -48,3 +48,34 @@ describe('v0.101: margen negativo y años', () => {
     expect(validarRespuestasNegocio(b, p).ok).toBe(true);
   });
 });
+
+import { respuestaNegocioReutilizable } from './preguntas-negocio';
+describe('v0.119 respuestaNegocioReutilizable (caché de 30 días)', () => {
+  const resp = (en: string | undefined, eg = 'cumple', ev = 'cumple', avisos: string[] = []) => ({
+    iniciada_at: '2026-11-20T10:00:00Z',
+    referencias: { preguntas_negocio: { como_gana_dinero: { estado: eg, frases: ['a', 'b', 'c'], texto: 'a b c' }, ventaja_competitiva: { estado: ev, existe: 'si', cual: 'x', texto: 'Sí: x' }, modelo: 'm', no_verificada: true, avisos, ...(en ? { respondida_en: en } : {}) } },
+  });
+  it('reutiliza la más reciente válida con menos de 30 días y avisa de qué fecha es', () => {
+    const r = respuestaNegocioReutilizable([resp('2026-11-01'), resp('2026-11-20')], '2026-12-01');
+    expect(r?.avisos.join(' ')).toContain('2026-11-20');
+    expect(r?.como_gana_dinero.estado).toBe('cumple');
+  });
+  it('no reutiliza respuestas de más de 30 días, sin fecha, con «sin_datos» o de otro formato', () => {
+    expect(respuestaNegocioReutilizable([resp('2026-10-01')], '2026-12-01')).toBeNull();
+    expect(respuestaNegocioReutilizable([resp(undefined)], '2026-12-01')).toBeNull();
+    expect(respuestaNegocioReutilizable([resp('2026-11-28', 'sin_datos')], '2026-12-01')).toBeNull();
+    expect(respuestaNegocioReutilizable([{ referencias: {} }, null, 5], '2026-12-01')).toBeNull();
+    expect(respuestaNegocioReutilizable([resp('2026-11-28')], 'no-es-fecha')).toBeNull();
+  });
+  it('una advertencia válida (la IA dijo que no hay ventaja) también se reutiliza; el aviso no se acumula', () => {
+    const r1 = respuestaNegocioReutilizable([resp('2026-11-28', 'cumple', 'advertencia')], '2026-12-01')!;
+    expect(r1.ventaja_competitiva.estado).toBe('advertencia');
+    const r2 = respuestaNegocioReutilizable([{ referencias: { preguntas_negocio: { ...r1 } } }], '2026-12-02')!;
+    expect(r2.avisos.filter(a => a.startsWith('Respuestas guardadas')).length).toBe(1);
+  });
+  it('la fecha original se conserva: una respuesta reutilizada no extiende la vigencia', () => {
+    const r1 = respuestaNegocioReutilizable([resp('2026-11-10')], '2026-12-01')!;
+    expect(r1.respondida_en).toBe('2026-11-10');
+    expect(respuestaNegocioReutilizable([{ referencias: { preguntas_negocio: r1 } }], '2026-12-15')).toBeNull();
+  });
+});

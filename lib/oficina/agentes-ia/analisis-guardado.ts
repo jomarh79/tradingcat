@@ -21,7 +21,7 @@ import { clasificarTesisPropuesta, fundamentalMarcaCambio, hayTesisVigente } fro
 import { leer, obtenerDatosFundamental } from './datos-reales';
 import { FINNHUB_CABECERA_CLAVE, FINNHUB_URL_BASE } from './constantes';
 import { obtenerCotizacionVivo } from '../conexion/cotizacion-vivo';
-import { responderPreguntasNegocio } from './preguntas-negocio';
+import { respuestaNegocioReutilizable, responderPreguntasNegocio } from './preguntas-negocio';
 import { evaluarCalidadEmpresa } from '../conexion/calidad-empresa';
 import { avisoRiesgoPais, paisEfectivo, riesgoDePais } from '../conexion/riesgo-pais';
 import { obtenerComparacionPares } from '../conexion/comparacion-pares';
@@ -220,12 +220,21 @@ export async function ejecutarAnalisisGuardado(cliente: ClienteGuardado, deps: D
     const ttmObj = (() => { const inc = (resto as Record<string, unknown>)['income_statement']; const t = typeof inc === 'object' && inc !== null ? (inc as Record<string, unknown>)['ttm'] : null; return typeof t === 'object' && t !== null ? (t as Record<string, unknown>) : {}; })();
     const rev = typeof ttmObj['revenue'] === 'number' ? ttmObj['revenue'] : null;
     const pct = (x: unknown): number | null => (rev !== null && rev > 0 && typeof x === 'number' && Number.isFinite(x) ? Math.round((x / rev) * 1000) / 10 : null);
-    preguntas_negocio = () => responderPreguntasNegocio(deps.llamar, deps.modelo_analista, {
-      ticker, nombre: typeof (webull_perfil as Record<string, unknown> | null)?.['name'] === 'string' ? ((webull_perfil as Record<string, unknown>)['name'] as string) : typeof perfilObj['name'] === 'string' ? (perfilObj['name'] as string) : null, industria, pais: typeof pais_codigo === 'string' ? pais_codigo : null,
-      descripcion: typeof (webull_perfil as Record<string, unknown> | null)?.['description'] === 'string' ? ((webull_perfil as Record<string, unknown>)['description'] as string) : null,
-      industrias: Array.isArray((webull_perfil as Record<string, unknown> | null)?.['industries']) ? ((webull_perfil as Record<string, unknown>)['industries'] as unknown[]).filter((x): x is string => typeof x === 'string') : [],
-      notas: posicion_existe ? null : (watchlist.datos?.negocio ?? null), margen_operativo_pct: pct(ttmObj['opIncome']), margen_neto_pct: pct(ttmObj['netIncome']),
-    });
+    // v0.119 (punto 4): si el mismo ticker tiene una respuesta válida de la IA con menos de 30 días en el historial, se reutiliza (no se vuelve a llamar a la IA); la respuesta nueva guarda su fecha.
+    preguntas_negocio = async () => {
+      const hoy = new Date().toISOString().slice(0, 10);
+      const hist = await leerFilas(cliente, 'oficina_corridas_historial', 'iniciada_at,referencias', [['ticker', ticker]]);
+      if ('filas' in hist) {
+        const guardada = respuestaNegocioReutilizable(hist.filas, hoy);
+        if (guardada !== null) return guardada;
+      }
+      return responderPreguntasNegocio(deps.llamar, deps.modelo_analista, {
+        ticker, nombre: typeof (webull_perfil as Record<string, unknown> | null)?.['name'] === 'string' ? ((webull_perfil as Record<string, unknown>)['name'] as string) : typeof perfilObj['name'] === 'string' ? (perfilObj['name'] as string) : null, industria, pais: typeof pais_codigo === 'string' ? pais_codigo : null,
+        descripcion: typeof (webull_perfil as Record<string, unknown> | null)?.['description'] === 'string' ? ((webull_perfil as Record<string, unknown>)['description'] as string) : null,
+        industrias: Array.isArray((webull_perfil as Record<string, unknown> | null)?.['industries']) ? ((webull_perfil as Record<string, unknown>)['industries'] as unknown[]).filter((x): x is string => typeof x === 'string') : [],
+        notas: posicion_existe ? null : (watchlist.datos?.negocio ?? null), margen_operativo_pct: pct(ttmObj['opIncome']), margen_neto_pct: pct(ttmObj['netIncome']),
+      }).then(r => (r.como_gana_dinero.estado !== 'sin_datos' && r.ventaja_competitiva.estado !== 'sin_datos' ? { ...r, respondida_en: hoy } : r));
+    };
   }
   // v0.96: riesgo país del ticker analizado (lista fija editable de conexion/riesgo-pais.ts); solo aviso
   const paisEf = paisEfectivo(ticker, pais_codigo).codigo;

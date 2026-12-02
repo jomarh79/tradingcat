@@ -267,7 +267,13 @@ export default function OficinaPage() {
               ['4. ¿Su crecimiento se financia solo?', d.calidad_empresa.autofinanciado.estado, d.calidad_empresa.autofinanciado.texto],
             ] as const).map(([pregunta, estado, texto]) => {
               const color = estado === 'cumple' || estado === 'no_aplica' ? C.success : estado === 'incumple' ? C.danger : C.warning
-              const marca = estado === 'cumple' ? '✔' : estado === 'no_aplica' ? '—' : estado === 'incumple' ? '✖ NO SE COMPRA' : estado === 'advertencia' ? '⚠ advertencia' : '? sin datos'
+              // v0.119: la etiqueta depende de la corrida. Entrada: «no se compra». Posición abierta: la 3 y la 4 planean la salida total; tamaño y antigüedad no obligan a vender. Recompra: son informativas.
+              const t = d.corrida.tipo_evaluacion
+              const dura = pregunta.startsWith('3.') || pregunta.startsWith('4.')
+              const marca = estado === 'cumple' ? '✔' : estado === 'no_aplica' ? '—' : estado === 'sin_datos' ? '? sin datos'
+                : t === 'posicion_abierta' ? (dura ? (estado === 'incumple' || pregunta.startsWith('4.') ? '✖ PLANEAR SALIDA TOTAL' : '⚠ advertencia') : (estado === 'incumple' ? '✖ hoy no se compraría (no obliga a vender)' : '⚠ advertencia'))
+                : t === 'recompra' ? (estado === 'incumple' ? '✖ no cumple (informativo en recompras)' : '⚠ advertencia')
+                : estado === 'incumple' ? '✖ NO SE COMPRA' : '⚠ advertencia'
               return (
                 <div key={pregunta} style={{ marginBottom: 6 }}>
                   <div style={{ fontSize: 12, fontWeight: 700 }}>{pregunta} <span style={{ color }}>{marca}</span></div>
@@ -276,7 +282,7 @@ export default function OficinaPage() {
                 </div>
               )
             })}
-            <div style={{ fontSize: 11, color: '#777', marginTop: 4 }}>Tamaño, antigüedad (5 años) y {d.calidad_empresa?.fcf_consistente.metrica === 'utilidad_neta' ? 'utilidad neta' : 'flujo de caja libre'} bloquean la compra; el resto es advertencia.</div>
+            <div style={{ fontSize: 11, color: '#777', marginTop: 4 }}>{d.corrida.tipo_evaluacion === 'posicion_abierta' ? `En la venta solo la pregunta 3 (${d.calidad_empresa?.fcf_consistente.metrica === 'utilidad_neta' ? 'utilidad neta' : 'flujo de caja libre'}) y la 4 planean la salida total; las preguntas 1 y 2 de la IA solo advierten y tamaño o antigüedad no obligan a vender.` : d.corrida.tipo_evaluacion === 'recompra' ? 'En una recompra estas preguntas son informativas: no bloquean.' : `Tamaño, antigüedad (5 años) y ${d.calidad_empresa?.fcf_consistente.metrica === 'utilidad_neta' ? 'utilidad neta' : 'flujo de caja libre'} bloquean la compra; el resto es advertencia.`}</div>
             {d.calidad_empresa.avisos.map((x, i) => <div key={i} style={{ fontSize: 11, color: C.warning, marginTop: 3 }}>• {x}</div>)}
             </>)}
           </Seccion>

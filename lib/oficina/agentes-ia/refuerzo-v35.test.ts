@@ -98,7 +98,7 @@ describe('v0.35: watchlist en la corrida guardada', () => {
     const m = montar({ bd: { ...bdAbierta(), watchlist: [WL()] } });
     await m.ejecutar();
     const f = (corridaRpc(m)?.['referencias'] as Fila)['ficha_propuesta'] as { propuesta: Record<string, { texto: string }>; no_propuestos: string[] };
-    expect(f.propuesta['identidad']?.texto).toBe('GKOS · mercado US · portafolio PMP · rol mixto · negocio: Oftalmología');
+    expect(f.propuesta['identidad']?.texto).toBe('GKOS · mercado US · portafolio PMP · rol flujo · negocio: Oftalmología');
     expect(f.propuesta['indices_referencia']).toBeDefined();
     expect(f.propuesta['plan_ejecucion']).toBeDefined();
     expect(f.propuesta['dividendos_fundamentales']?.texto).toMatch(/^2 pagos en los últimos 10 años.*último pago \$0\.550 el 2026-06-30.*Fundamentales: /);

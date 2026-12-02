@@ -60,7 +60,7 @@ describe('resolverHechosPosicion con watchlist', () => {
     const r = resolverHechosPosicion(F({}, 'flujo'), { ...Q, watchlist: { rol: 'mixto', negocio: null, competidores: null, portafolios: [] } });
     expect(r.ok && r.hechos.posicion?.rol).toBe('mixto');
   });
-  it('20-nov: una posición ABIERTA toma el rol de su portafolio (PCP = crecimiento, PMP = flujo), aunque no esté en la watchlist ni el expediente tenga rol', () => {
+  it('20-nov/v0.119: el rol lo fija el portafolio (PCP = crecimiento, PMP y PLP = flujo), aunque no esté en la watchlist ni el expediente tenga rol', () => {
     const rol = (cod: string, ficha: unknown = {}, rolExp: string | null = null, w?: { rol: string | null }) => {
       const r = resolverHechosPosicion(F(ficha, rolExp), { ...Q, portafolio_codigo: cod, ...(w ? { watchlist: { rol: w.rol, negocio: null, competidores: null, portafolios: [] } } : {}) });
       return r.ok ? r.hechos.posicion?.rol : 'ERROR';
@@ -68,14 +68,15 @@ describe('resolverHechosPosicion con watchlist', () => {
     expect(rol('PCP')).toBe('crecimiento');
     expect(rol('PMP')).toBe('flujo');
     expect(rol('PCP', {}, 'flujo', { rol: 'mixto' })).toBe('crecimiento');   // el portafolio manda sobre watchlist y expediente
-    expect(rol('PLP')).toBeUndefined();                                      // otros portafolios: sin cambio
+    expect(rol('PLP')).toBe('flujo');                                        // v0.119: PLP = flujo
+    expect(rol('ETF')).toBeUndefined();                                      // otros portafolios: sin cambio
   });
-  it('20-nov: una posición NUEVA no toma rol del portafolio (sigue el de la watchlist)', () => {
+  it('v0.119: una posición NUEVA también toma el rol del portafolio (manda sobre la watchlist)', () => {
     const sinPosicion: FilasPosicion = { ...F({}, null), posiciones: [], ejecuciones: [] };
     const r = resolverHechosPosicion(sinPosicion, { ...Q, posicion_existe: false, portafolio_codigo: 'PCP', watchlist: { rol: 'mixto', negocio: null, competidores: null, portafolios: [] } });
-    expect(r.ok && r.hechos.posicion?.rol).toBe('mixto');
+    expect(r.ok && r.hechos.posicion?.rol).toBe('crecimiento');
   });
-  it('sin rol en la watchlist, se queda el del expediente', () => {
+  it('sin rol en la watchlist, se queda el del expediente (portafolio sin rol fijo)', () => {
     const r = resolverHechosPosicion(F({}, 'flujo'), { ...Q, watchlist: { rol: null, negocio: 'x', competidores: null, portafolios: [] } });
     expect(r.ok && r.hechos.posicion?.rol).toBe('flujo');
   });

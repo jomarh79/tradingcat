@@ -37,17 +37,15 @@ describe('v0.60 clasificarTesisPropuesta con cambio marcado', () => {
   });
 });
 
-describe('v0.60 ficha: rol del expediente', () => {
+describe('v0.60/v0.119 ficha: el rol de PMP lo fija el portafolio (flujo)', () => {
   const base = { ticker: 'META', hoy: '2026-11-17', velas: null, watchlist: null };
-  it('sin watchlist usa el rol del expediente', () => {
-    expect(proponerFichaPmp({ ...base, rol_expediente: 'mixto' }).propuesta['identidad']?.texto).toBe('META · mercado US · portafolio PMP · rol mixto');
+  it('sin watchlist ni expediente: rol flujo', () => {
+    expect(proponerFichaPmp(base).propuesta['identidad']?.texto).toBe('META · mercado US · portafolio PMP · rol flujo');
   });
-  it('el rol de la watchlist manda sobre el del expediente', () => {
+  it('ni el expediente ni la watchlist lo cambian', () => {
     const wl = { rol: 'crecimiento', negocio: null, competidores: null, portafolios: ['PMP'] };
-    expect(proponerFichaPmp({ ...base, watchlist: wl, rol_expediente: 'mixto' }).propuesta['identidad']?.texto).toContain('rol crecimiento');
-  });
-  it('sin ninguno queda "rol sin definir"', () => {
-    expect(proponerFichaPmp(base).propuesta['identidad']?.texto).toContain('rol sin definir');
-    expect(proponerFichaPmp({ ...base, rol_expediente: '  ' }).propuesta['identidad']?.texto).toContain('rol sin definir');
+    expect(proponerFichaPmp({ ...base, rol_expediente: 'mixto' }).propuesta['identidad']?.texto).toContain('rol flujo');
+    expect(proponerFichaPmp({ ...base, watchlist: wl, rol_expediente: 'mixto' }).propuesta['identidad']?.texto).toContain('rol flujo');
+    expect(proponerFichaPmp({ ...base, rol_expediente: '  ' }).propuesta['identidad']?.texto).toContain('rol flujo');
   });
 });

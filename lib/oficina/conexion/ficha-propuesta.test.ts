@@ -21,7 +21,7 @@ describe('proponerFichaPmp', () => {
   it('propone identidad, índices, rendimiento y volatilidad con velas suficientes', () => {
     const r = proponerFichaPmp({ ticker: 'SE', hoy, velas: serie(900), watchlist: WL });
     expect(Object.keys(r.propuesta).sort()).toEqual(['decision_final', 'identidad', 'indices_referencia', 'plan_ejecucion', 'rendimiento', 'volatilidad_riesgo']);
-    expect(r.propuesta['identidad']?.texto).toBe('SE · mercado US · portafolio PMP · rol mixto · negocio: Comercio electrónico y pagos');
+    expect(r.propuesta['identidad']?.texto).toBe('SE · mercado US · portafolio PMP · rol flujo · negocio: Comercio electrónico y pagos');
     expect(r.propuesta['indices_referencia']?.texto).toContain('SPY, QQQ, DIA, QUAL');
     expect(r.propuesta['rendimiento']?.texto).toMatch(/1 mes \+2\.1%.*1 año \+28\.6%.*3 años \+112\.9%/);
     expect(r.propuesta['volatilidad_riesgo']?.texto).toMatch(/Volatilidad anualizada 0\.0%.*caída máxima desde un máximo \+0\.0%/);
@@ -32,7 +32,7 @@ describe('proponerFichaPmp', () => {
       expect(r.propuesta[a]).toBeUndefined();
       expect(r.no_propuestos.join('|')).toContain(`${a}:`);
     }
-    expect(r.propuesta['identidad']?.texto).toBe('SE · mercado US · portafolio PMP · rol sin definir');
+    expect(r.propuesta['identidad']?.texto).toBe('SE · mercado US · portafolio PMP · rol flujo');
     expect(r.propuesta['plan_ejecucion']?.texto).toMatch(/50 USD.*2 de las 5 señales.*10% anualizado.*P\/E esté por debajo de su promedio de 5 años/);
     expect(r.propuesta['decision_final']?.texto).toMatch(/yo autorizo.*revisar la venta del 100%/);
     expect(r.no_propuestos.join('|')).not.toMatch(/plan_ejecucion|decision_final/);

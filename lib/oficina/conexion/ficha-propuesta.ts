@@ -134,7 +134,8 @@ export function proponerFichaPmp(e: { ticker: string; hoy: string; velas: readon
   // identidad: solo lo que ya está declarado (ticker, mercado de las corridas, portafolio, rol y negocio de la watchlist)
   const w = e.watchlist;
   // v0.60: el rol de la watchlist manda; si no hay, el que el expediente tiene registrado (el mismo que ve el Auditor)
-  const rolFicha = w?.rol != null ? w.rol : (typeof e.rol_expediente === 'string' && e.rol_expediente.trim() !== '' ? e.rol_expediente.trim() : null);
+  // v0.119: el rol de PMP lo fija el portafolio (flujo); la watchlist y el expediente ya no lo cambian
+  const rolFicha: string | null = 'flujo';
   const partes = [`${e.ticker}`, 'mercado US', 'portafolio PMP', rolFicha !== null ? `rol ${rolFicha}` : 'rol sin definir'];
   if (w?.negocio != null) partes.push(`negocio: ${w.negocio.length > MAX_NEGOCIO ? `${w.negocio.slice(0, MAX_NEGOCIO)}…` : w.negocio}`);
   propuesta['identidad'] = { texto: partes.join(' · '), fuente: 'ticker de la corrida, watchlist y expediente' };

@@ -48,7 +48,7 @@ export interface ConsultaPosicion {
   watchlist?: DatosWatchlist | null;
 }
 /** Rol de una posición abierta según su portafolio (decisión del 20-nov): corto plazo = crecimiento, mediano plazo = flujo. */
-export const ROL_POR_PORTAFOLIO: Readonly<Record<string, string>> = { PCP: 'crecimiento', PMP: 'flujo' };
+export const ROL_POR_PORTAFOLIO: Readonly<Record<string, string>> = { PCP: 'crecimiento', PMP: 'flujo', PLP: 'flujo' };   // v0.119 (decisión de Jaime, 1-dic): el rol lo fija el portafolio: PCP = crecimiento; PMP y PLP = flujo
 
 export type ResultadoHechosPosicion =
   | { ok: true; hechos: HechosAuditor; trade_id: string | null; expediente_id: string | null }
@@ -190,8 +190,9 @@ export function resolverHechosPosicion(filas: FilasPosicion, q: ConsultaPosicion
     const decl = apartadosDeclarados(w);
     if (Object.keys(decl).length > 0) hechos.datos = { ...hechos.datos, ficha_pmp: { ...(hechos.datos?.ficha_pmp ?? {}), ...decl } };
   }
-  // 20-nov: en una posición abierta el rol lo da el portafolio (manda sobre la watchlist y el expediente); así GLB-02 y PMP-04 no dependen de que el ticker siga en la watchlist.
-  const rolAuto = q.posicion_existe && q.portafolio_codigo !== undefined ? ROL_POR_PORTAFOLIO[q.portafolio_codigo] : undefined;
+  // 20-nov (v0.119: también en posición nueva): el rol lo da el portafolio (manda sobre la watchlist y el expediente); así GLB-02 y PMP-04 no dependen de que el ticker siga en la watchlist.
+  // v0.119: ahora también en posición nueva (PMP-04 «rol definido antes de comprar» ya no depende de la watchlist) y para PLP.
+  const rolAuto = q.portafolio_codigo !== undefined ? ROL_POR_PORTAFOLIO[q.portafolio_codigo] : undefined;
   if (rolAuto !== undefined) hechos.posicion = { ...hechos.posicion, rol: rolAuto };
   if (problemas.length > 0) return { ok: false, problemas };
   return { ok: true, hechos, trade_id, expediente_id };

@@ -47,6 +47,8 @@ export interface RespuestasNegocio {
   modelo: string | null;
   /** Siempre true: la respuesta sale del conocimiento general del modelo, no de datos verificados. */
   no_verificada: true;
+  /** v0.119: fecha (AAAA-MM-DD) en que la IA respondió. Una respuesta reutilizada conserva la fecha original, así que no se puede reutilizar más de `DIAS_VIGENCIA_PREGUNTAS_NEGOCIO` días en cadena. */
+  respondida_en?: string;
   avisos: string[];
 }
 
@@ -113,4 +115,31 @@ export async function responderPreguntasNegocio(llamar: LlamadaModelo, modelo: s
   } catch (err) {
     return vacia(`preguntas 1 y 2: error al llamar a la IA (${err instanceof Error ? err.message.slice(0, 160) : 'desconocido'})`);
   }
+}
+
+
+/** v0.119 (punto 4 de las mejoras): las respuestas 1 y 2 describen el negocio y casi no cambian; se reutilizan hasta 30 días. */
+export const DIAS_VIGENCIA_PREGUNTAS_NEGOCIO = 30;
+
+/** Busca en el historial de corridas del mismo ticker la respuesta válida más reciente de la IA con menos de 30 días (por `respondida_en`; sin esa fecha no se reutiliza).
+ *  Válida = ninguna de las dos preguntas en «sin_datos». Devuelve una copia con un aviso que dice de qué fecha es; null si no hay ninguna. Solo lectura de filas ya leídas. */
+export function respuestaNegocioReutilizable(filas: readonly unknown[], hoy: string): RespuestasNegocio | null {
+  const t0 = Date.parse(`${hoy}T00:00:00Z`);
+  if (!Number.isFinite(t0)) return null;
+  let mejor: { r: RespuestasNegocio; en: string } | null = null;
+  for (const f of filas) {
+    const ref = esObjeto(f) && esObjeto(f['referencias']) ? f['referencias'] : null;
+    const x = ref !== null && esObjeto(ref['preguntas_negocio']) ? ref['preguntas_negocio'] : null;
+    if (x === null || !esObjeto(x['como_gana_dinero']) || !esObjeto(x['ventaja_competitiva'])) continue;
+    const en = typeof x['respondida_en'] === 'string' ? x['respondida_en'] : null;
+    if (en === null || !/^\d{4}-\d{2}-\d{2}$/.test(en)) continue;
+    const dias = (t0 - Date.parse(`${en}T00:00:00Z`)) / 86_400_000;
+    if (!Number.isFinite(dias) || dias < 0 || dias > DIAS_VIGENCIA_PREGUNTAS_NEGOCIO) continue;
+    const eg = x['como_gana_dinero']['estado'], ev = x['ventaja_competitiva']['estado'];
+    if ((eg !== 'cumple' && eg !== 'advertencia') || (ev !== 'cumple' && ev !== 'advertencia')) continue;
+    if (mejor === null || en > mejor.en) mejor = { r: x as unknown as RespuestasNegocio, en };
+  }
+  if (mejor === null) return null;
+  const avisos = Array.isArray(mejor.r.avisos) ? mejor.r.avisos.filter((a): a is string => typeof a === 'string' && !a.startsWith('Respuestas guardadas de la corrida')) : [];
+  return { ...mejor.r, no_verificada: true, avisos: [...avisos, `Respuestas guardadas de la corrida del ${mejor.en} (se reutilizan hasta ${DIAS_VIGENCIA_PREGUNTAS_NEGOCIO} días para no repetir la consulta a la IA).`] };
 }

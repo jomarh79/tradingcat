@@ -792,3 +792,9 @@ La recompra de ORCL en PMP salía NO_EVALUABLE por tres causas:
 - Decisión de Jaime: la venta no debe depender de una respuesta de la IA sin verificar. Solo P3 (flujo de caja libre, o utilidad neta en bancos) y P4 (crecimiento autofinanciado), que son datos duros, planean la salida total (v0.106/v0.107).
 - P1 («no pudo explicar el negocio») y P2 («no» hay ventaja competitiva; la «dudosa» no cuenta) salen como avisos «venta: … solo advierte, no planea la salida». La IA de P1/P2 se sigue pidiendo antes del Motor en posición abierta.
 - `incumplenPreguntasSalida` ya solo mira calidad; nueva `advertenciasPreguntasSalida` (conexion/calidad-empresa.ts). Tests de v0.106 ajustados.
+
+## v0.119 — Rol por portafolio, etiquetas por tipo de corrida, caché de preguntas 1 y 2, resumen de reglas (1-dic)
+- **Rol fijo por portafolio** (decisión de Jaime): PCP = crecimiento; PMP y PLP = flujo (`ROL_POR_PORTAFOLIO`, hechos-bd.ts). Antes solo valía con posición abierta; ahora también en posición nueva (PMP-04 «rol definido antes de comprar» ya no depende de la watchlist) y la ficha PMP-09 dice «rol flujo». La watchlist y el expediente ya no lo cambian. Tests de rol actualizados.
+- **Etiquetas según la corrida** (/oficina, «Preguntas clave»): entrada = «NO SE COMPRA»; posición abierta = «PLANEAR SALIDA TOTAL» para las preguntas 3 y 4 (tamaño y antigüedad: «hoy no se compraría (no obliga a vender)»); recompra = informativas. La línea al pie cambia igual.
+- **Caché de 30 días de las preguntas 1 y 2**: `respuestaNegocioReutilizable` (preguntas-negocio.ts) reutiliza la respuesta válida más reciente de la IA del mismo ticker en `oficina_corridas_historial` (campo `referencias.preguntas_negocio.respondida_en`; la fecha original se conserva, así que no se extiende en cadena). Sin tabla nueva. Las respuestas con «sin_datos» no se reutilizan. El aviso dice de qué fecha es.
+- **REGLAS-VIGENTES.md**: resumen único de lo que la Oficina hace hoy (en esta misma carpeta).
