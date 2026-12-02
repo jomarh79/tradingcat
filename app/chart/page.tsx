@@ -296,8 +296,8 @@ function observeWidth(el: HTMLElement, chart: IChartApi) {
   return () => ro.disconnect()
 }
 
-// Mini gráfica de cada ratio — mismo estilo que "Dividendo vs precio": 10 años diarios; verde si el ratio está por encima
-// de su promedio de 10 años y rojo si está por debajo. Líneas: promedio 10A, promedio 5A, máximo y mínimo.
+// Mini gráfica de cada ratio — mismo estilo que "Dividendo vs precio": historial diario de hasta 10 años. Verde si el ratio está
+// por debajo de su promedio de los últimos 5 años (barato) y rojo si está por encima (caro). Líneas: promedio 5A, valor actual, máximo y mínimo.
 function RatioMiniChart({ title, color, data }: { title: string; color: string; data: RatioPoint[] }) {
   const ref = useRef<HTMLDivElement>(null)
 
@@ -312,7 +312,8 @@ function RatioMiniChart({ title, color, data }: { title: string; color: string; 
       if (p.value > max) max = p.value
       if (p.value < min) min = p.value
     }
-    return { avg10: sum / data.length, avg5: n5 > 0 ? sum5 / n5 : null, max, min, latest: data[data.length - 1].value }
+    // Promedio de 5 años; si el historial disponible es más corto, es el de todo el historial
+    return { avg5: n5 > 0 ? sum5 / n5 : sum / data.length, max, min, latest: data[data.length - 1].value }
   }, [data])
 
   useEffect(() => {
@@ -328,17 +329,16 @@ function RatioMiniChart({ title, color, data }: { title: string; color: string; 
       timeScale: { borderColor: '#222' },
     })
 
-    // Una sola serie: cada punto lleva su color según el promedio de 10 años (verde arriba, rojo abajo)
+    // Una sola serie: cada punto lleva su color según el promedio de 5 años (verde abajo = barato, rojo arriba = caro)
     const line = chart.addSeries(LineSeries, {
       lineWidth: 2, lastValueVisible: true, priceLineVisible: false,
       priceFormat: { type: 'custom', formatter: (v: number) => v.toFixed(2), minMove: 0.01 },
     })
-        line.setData(data.map(p => ({ time: p.time, value: p.value, color: p.value <= stats.avg10 ? C.success : C.danger })) as any)
+    line.setData(data.map(p => ({ time: p.time, value: p.value, color: p.value <= stats.avg5 ? C.success : C.danger })) as any)
 
-    line.createPriceLine({ price: stats.avg10, color: C.accent, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: 'Prom 10A' })
-    if (stats.avg5 != null) {
-      line.createPriceLine({ price: stats.avg5, color: C.warning, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: 'Prom 5A' })
-    }
+    line.createPriceLine({ price: stats.avg5, color: C.warning, lineWidth: 2, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: 'Prom 5A' })
+    // Valor actual: la línea azul de siempre
+    line.createPriceLine({ price: stats.latest, color: '#3b82f6', lineWidth: 2, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: 'Actual' })
     line.createPriceLine({ price: stats.max, color: '#ffffff', lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: false, title: 'Máx' })
     line.createPriceLine({ price: stats.min, color: '#ffffff', lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: false, title: 'Mín' })
 
@@ -360,9 +360,8 @@ function RatioMiniChart({ title, color, data }: { title: string; color: string; 
         </div>
         {stats && (
           <div style={{ fontSize: 10, color: '#666' }}>
-            Hoy: <span style={{ color: stats.latest <= stats.avg10 ? C.success : C.danger, fontWeight: 700 }}>{stats.latest.toFixed(2)}</span>
-            <span> · prom 10A {stats.avg10.toFixed(2)}</span>
-            {stats.avg5 != null && <span> · prom 5A {stats.avg5.toFixed(2)}</span>}
+            Hoy: <span style={{ color: stats.latest <= stats.avg5 ? C.success : C.danger, fontWeight: 700 }}>{stats.latest.toFixed(2)}</span>
+            <span> · prom 5A {stats.avg5.toFixed(2)}</span>
           </div>
         )}
       </div>
@@ -1250,7 +1249,7 @@ useEffect(() => {
         {ticker && hasRatioCharts && (
           <div style={{ marginTop: 24 }}>
             <div style={{ fontSize: 11, color: '#666', fontWeight: 700, marginBottom: 10, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-             Ratios de valuación — últimos 10 años (verde = debajo de su promedio de 10A, barato · rojo = arriba, caro · azul = prom 10A · amarillo = prom 5A · blancas = máx y mín)
+             Ratios de valuación — últimos 10 años (verde = debajo del promedio de 5A, barato · rojo = arriba, caro · azul = valor actual · amarillo = prom 5A · blancas = máx y mín)
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
