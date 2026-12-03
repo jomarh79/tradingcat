@@ -175,7 +175,7 @@ export default function DividendYieldChart({ ticker, years = 10, dailyCloses }: 
     // ── Línea de Promedio (sin etiqueta en el eje) ──
     lineSeries.createPriceLine({
       price: avg,
-      color: C.accent,
+      color: C.warning,
       lineWidth: 1,
       lineStyle: LineStyle.Dashed,
       axisLabelVisible: false, // quita la etiqueta flotante del eje derecho

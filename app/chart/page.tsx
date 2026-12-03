@@ -952,9 +952,29 @@ useEffect(() => {
         })) as any
       )
       const macdLine = chart.addSeries(LineSeries, lineOpts(C.success, 1), paneIdx)
-      macdLine.setData(macdData.filter(d => d.macd !== null).map(d => ({ time: d.time, value: d.macd })) as any)
-      const signalLine = chart.addSeries(LineSeries, lineOpts(C.danger, 1), paneIdx)
+            // Máximo y mínimo de la línea roja (señal) en los últimos 5 años: líneas blancas siempre visibles
+      const cutoff5y = Date.now() / 1000 - 5 * 365 * 86400
+      let sMax = -Infinity, sMin = Infinity
+      for (const d of macdData) {
+        if (d.signal === null || Number(d.time) < cutoff5y) continue
+        if (d.signal > sMax) sMax = d.signal
+        if (d.signal < sMin) sMin = d.signal
+      }
+      const hasExt = Number.isFinite(sMax) && Number.isFinite(sMin)
+      const signalLine = chart.addSeries(LineSeries, {
+        ...lineOpts(C.danger, 1),
+        // Incluye el máx/mín de 5 años en la escala del panel para que las líneas blancas siempre se vean
+        autoscaleInfoProvider: (original: () => any) => {
+          const res = original()
+          if (!res || !hasExt) return res
+          return { ...res, priceRange: { minValue: Math.min(res.priceRange.minValue, sMin), maxValue: Math.max(res.priceRange.maxValue, sMax) } }
+        },
+      }, paneIdx)
       signalLine.setData(macdData.filter(d => d.signal !== null).map(d => ({ time: d.time, value: d.signal })) as any)
+      if (hasExt) {
+        signalLine.createPriceLine({ price: sMax, color: '#ffffff', lineWidth: 1, lineStyle: 1, axisLabelVisible: false, title: 'Máx 5A' })
+        signalLine.createPriceLine({ price: sMin, color: '#ffffff', lineWidth: 1, lineStyle: 1, axisLabelVisible: false, title: 'Mín 5A' })
+      }
       added.push(histSeries, macdLine, signalLine)
     }
 
@@ -1249,7 +1269,7 @@ useEffect(() => {
         {ticker && hasRatioCharts && (
           <div style={{ marginTop: 24 }}>
             <div style={{ fontSize: 11, color: '#666', fontWeight: 700, marginBottom: 10, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-             Ratios de valuación — últimos 10 años (verde = debajo del promedio de 5A, barato · rojo = arriba, caro · azul = valor actual · amarillo = prom 5A · blancas = máx y mín)
+             Ratios de valuación — (Azul = valor actual · amarillo = prom 5A · blancas = máx y mín)
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
