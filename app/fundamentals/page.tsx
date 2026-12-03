@@ -47,10 +47,22 @@ interface FundamentalsApiResponse {
   error?: string
 }
 
+interface CashFlowEntry {
+  fiscalYear: number
+  endDate: string
+  fcf: number | null
+}
+
+interface CashFlowApiResponse {
+  success: boolean
+  annual?: CashFlowEntry[]
+  error?: string
+}
+
 // Columna genérica — año real, TTM o forward (estimado)
 type Column = { key: string; label: string; entry: IncomeEntry | null; isForward?: boolean }
 
-type RowKey = keyof Omit<IncomeEntry, 'fiscalYear' | 'fiscalPeriod' | 'endDate' | 'currency'> | 'ebitda'
+type RowKey = keyof Omit<IncomeEntry, 'fiscalYear' | 'fiscalPeriod' | 'endDate' | 'currency'> | 'ebitda' | 'fcf'
 
 interface RowDef {
   label: string
@@ -95,6 +107,13 @@ const SECTIONS: Section[] = [
     rows: [
       { label: 'EBITDA (Ingreso Operativo + D&A)', key: 'ebitda', growth: true, isCurrency: true },
       { label: 'Margen EBITDA (EBITDA Ratio)', key: 'ebitda', ratioOf: 'revenue' },
+    ],
+  },
+  {
+    title: 'Flujo de caja',
+    rows: [
+      { label: 'Flujo de Caja Libre anual (Free Cash Flow)', key: 'fcf', growth: true, isCurrency: true },
+      { label: 'Margen FCF (FCF / Ingresos)', key: 'fcf', ratioOf: 'revenue' },
     ],
   },
   {
@@ -166,7 +185,8 @@ function buildDaIndex(history: OwnHistoryEntry[] | undefined): DaIndex {
   return { byDate, byYear }
 }
 
-function findDa(index: DaIndex, entry: IncomeEntry): number | null {
+// Busca el dato del mismo ejercicio: primero por fecha de cierre (±45 días) y, si no, por año fiscal (sirve para D&A y para FCF)
+function findByPeriod(index: DaIndex, entry: IncomeEntry): number | null {
   const target = dayMs(entry.endDate)
   if (!Number.isNaN(target)) {
     let best: { diff: number; da: number } | null = null
@@ -177,6 +197,49 @@ function findDa(index: DaIndex, entry: IncomeEntry): number | null {
     if (best) return best.da
   }
   return index.byYear.get(entry.fiscalYear) ?? null
+}
+
+// Flujo de caja libre anual (Webull: flujo operativo + capex) con la misma forma de índice que el D&A
+function buildFcfIndex(cf: CashFlowApiResponse | null): DaIndex {
+  const byDate: DaIndex['byDate'] = []
+  const byYear = new Map<number, number>()
+  cf?.annual?.forEach((h) => {
+    if (h.fcf == null) return
+    byYear.set(h.fiscalYear, h.fcf)
+    const ms = dayMs(h.endDate)
+    if (!Number.isNaN(ms)) byDate.push({ ms, da: h.fcf })
+  })
+  return { byDate, byYear }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   GRÁFICA PEQUEÑA (una barra por año; verde = positivo, rojo = negativo)
+───────────────────────────────────────────────────────────── */
+
+function Spark({ values, labels, format }: { values: (number | null)[]; labels: string[]; format: (v: number) => string }) {
+  const W = 88, H = 28
+  const nums = values.filter((v): v is number => v != null && Number.isFinite(v))
+  if (nums.length < 2) return <span style={{ color: '#333' }}>—</span>
+  const max = Math.max(0, ...nums)
+  const min = Math.min(0, ...nums)
+  const range = max - min || 1
+  const zeroY = (max / range) * H // altura de la línea del cero
+  const slot = W / values.length
+  const bw = Math.max(2, slot - 2)
+  return (
+    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ display: 'block', margin: '0 auto' }}>
+      {values.map((v, i) => {
+        if (v == null || !Number.isFinite(v)) return null
+        const h = Math.max(1, (Math.abs(v) / range) * H)
+        const y = v >= 0 ? zeroY - h : zeroY
+        return (
+          <rect key={i} x={i * slot + (slot - bw) / 2} y={y} width={bw} height={h} rx={0.5} fill={v >= 0 ? '#22c55e' : '#f43f5e'}>
+            <title>{`${labels[i]}: ${format(v)}`}</title>
+          </rect>
+        )
+      })}
+    </svg>
+  )
 }
 
 /* ─────────────────────────────────────────────────────────────
@@ -190,18 +253,22 @@ function FundamentalsPageInner() {
   const [incomeData, setIncomeData] = useState<IncomeApiResponse | null>(null)
   const [daIndex, setDaIndex] = useState<DaIndex>(EMPTY_DA)
   const [daLoading, setDaLoading] = useState(false)
+  const [fcfIndex, setFcfIndex] = useState<DaIndex>(EMPTY_DA)
+  const [cfLoading, setCfLoading] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     setIncomeData(null)
     setDaIndex(EMPTY_DA)
+    setFcfIndex(EMPTY_DA)
     setError(null)
-    if (!ticker) { setLoading(false); setDaLoading(false); return }
+    if (!ticker) { setLoading(false); setDaLoading(false); setCfLoading(false); return }
 
     let cancelled = false
     setLoading(true)
     setDaLoading(true)
+    setCfLoading(true)
 
     // El estado de resultados se muestra en cuanto llega; el D&A (más lento) solo completa el EBITDA después
     authedFetch(`/api/webull/income-statement?symbol=${encodeURIComponent(ticker)}`)
@@ -222,6 +289,15 @@ function FundamentalsPageInner() {
       })
       .finally(() => { if (!cancelled) setDaLoading(false) })
 
+    // Flujo de caja libre (Webull): llega aparte, igual que el D&A
+    authedFetch(`/api/webull/cash-flow?symbol=${encodeURIComponent(ticker)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null)
+      .then((cf: CashFlowApiResponse | null) => {
+        if (!cancelled) setFcfIndex(buildFcfIndex(cf))
+      })
+      .finally(() => { if (!cancelled) setCfLoading(false) })
+
     return () => { cancelled = true }
   }, [ticker])
 
@@ -240,9 +316,13 @@ function FundamentalsPageInner() {
     if (key === 'ebitda') {
       if (col.isForward || !col.entry) return null // sin D&A no hay EBITDA para TTM/forward
       const opIncome = col.entry.opIncome
-      const da = col.key === 'ttm' ? null : findDa(daIndex, col.entry)
+      const da = col.key === 'ttm' ? null : findByPeriod(daIndex, col.entry)
       if (opIncome == null || da == null) return null
       return opIncome + da
+    }
+    if (key === 'fcf') {
+      if (col.isForward || !col.entry || col.key === 'ttm') return null // el flujo de caja de Webull es anual
+      return findByPeriod(fcfIndex, col.entry)
     }
     if (col.isForward) {
       return key === 'dilutedEps' ? (incomeData?.forwardEps?.eps ?? null) : null
@@ -272,13 +352,29 @@ function FundamentalsPageInner() {
     return v != null ? String(v) : '—'
   }
 
+  // Gráfica pequeña: solo años completos (sin TTM ni estimado)
+  const annualCols = columns.filter((c) => !c.isForward && c.key !== 'ttm')
+  const rowSeries = (row: RowDef): (number | null)[] =>
+    annualCols.map((c) => {
+      const v = getValue(c, row.key)
+      if (!row.ratioOf) return v
+      const den = getValue(c, row.ratioOf)
+      return v == null || den == null || den === 0 ? null : (v / den) * 100
+    })
+  const sparkFormat = (row: RowDef) => (v: number): string =>
+    row.ratioOf ? `${v.toFixed(2)}%`
+      : row.decimals != null ? fmtEps(v, row.decimals)
+      : row.key === 'dilutedAvgShares' ? fmtShares(v)
+      : fmtCurrency(v)
+  const sparkLabels = annualCols.map((c) => c.label)
+
   const hasAnyEbitda = columns.some((c) => getValue(c, 'ebitda') != null)
   const currency = last10[last10.length - 1]?.currency
   const nonUsd = currency && currency !== 'USD' ? currency : null
 
   return (
     <AppShell>
-      <div style={{ maxWidth: 1200, margin: '20px auto', padding: '0 28px', color: 'white' }}>
+      <div style={{ maxWidth: 1600, margin: '20px auto', padding: '0 14px', color: 'white' }}>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 18 }}>
           <BarChart2 size={20} color="#00bfff" />
@@ -305,8 +401,8 @@ function FundamentalsPageInner() {
 
         {ticker && !loading && !error && incomeData && (
           <>
-            <div style={{ overflowX: 'auto', background: '#080808', border: '1px solid #1a1a1a', borderRadius: 12, padding: 16 }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11, minWidth: 900 }}>
+            <div style={{ overflowX: 'auto', background: '#080808', border: '1px solid #1a1a1a', borderRadius: 12, padding: '10px 8px' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 10.5 }}>
                 <thead>
                   <tr>
                     <th style={{ ...thStyle, textAlign: 'left', position: 'sticky', left: 0, background: '#0a0a0a' }}></th>
@@ -315,13 +411,14 @@ function FundamentalsPageInner() {
                         {c.label}{c.isForward ? ' (est.)' : ''}
                       </th>
                     ))}
+                    <th style={{ ...thStyle, textAlign: 'center' }}>Tendencia</th>
                   </tr>
                 </thead>
                 <tbody>
                   {SECTIONS.map((section) => (
                     <Fragment key={section.title}>
                       <tr>
-                        <td colSpan={columns.length + 1} style={sectionTitleStyle}>
+                        <td colSpan={columns.length + 2} style={sectionTitleStyle}>
                           {section.title}
                         </td>
                       </tr>
@@ -333,9 +430,12 @@ function FundamentalsPageInner() {
                             </td>
                             {columns.map((c) => (
                               <td key={c.key} style={tdValueStyle}>
-                                {row.key === 'ebitda' && daLoading && !row.ratioOf ? '…' : formatValue(row, c)}
+                                {(row.key === 'ebitda' && daLoading && !row.ratioOf) || (row.key === 'fcf' && cfLoading && !row.ratioOf) ? '…' : formatValue(row, c)}
                               </td>
                             ))}
+                            <td style={sparkTdStyle}>
+                              <Spark values={rowSeries(row)} labels={sparkLabels} format={sparkFormat(row)} />
+                            </td>
                           </tr>
                           {row.growth && (
                             <tr>
@@ -351,6 +451,7 @@ function FundamentalsPageInner() {
                                   </td>
                                 )
                               })}
+                              <td style={sparkTdStyle} />
                             </tr>
                           )}
                         </Fragment>
@@ -369,7 +470,7 @@ function FundamentalsPageInner() {
               {incomeData.forwardEps
                 ? ` La columna ${incomeData.forwardEps.fiscalYear}E es EPS estimado por analistas (suma de ${incomeData.forwardEps.quartersCovered} trimestre${incomeData.forwardEps.quartersCovered !== 1 ? 's' : ''} aún no reportado${incomeData.forwardEps.quartersCovered !== 1 ? 's' : ''}) — el resto de las filas no tiene estimado disponible para ese año.`
                 : ' No hay estimado de EPS disponible hacia adelante para este símbolo.'}
-              {' '}EBITDA = Operating Income (Webull) + Depreciación y Amortización (Finnhub, 10-K), cruzados por fecha de cierre del ejercicio — solo disponible para años anuales con reporte 10-K (no TTM ni forward). No se incluye Basic EPS (Webull solo expone Diluted EPS).
+              {' '}EBITDA = Operating Income (Webull) + Depreciación y Amortización (Finnhub, 10-K), cruzados por fecha de cierre del ejercicio — solo disponible para años anuales con reporte 10-K (no TTM ni forward). No se incluye Basic EPS (Webull solo expone Diluted EPS). Flujo de Caja Libre = flujo de caja operativo + capex (Webull, estado de flujo de caja anual; sin TTM ni estimado). Tendencia: una barra por año completo, verde si es positivo y roja si es negativo.
               {!daLoading && !hasAnyEbitda && ' No se encontró D&A para este símbolo — puede ser un ETF u otro caso sin 10-K propio.'}
               {nonUsd && ` Los montos están en ${nonUsd}, no en dólares (el símbolo $ se muestra solo por formato).`}
             </div>
@@ -389,7 +490,7 @@ export default function FundamentalsPage() {
 }
 
 const thStyle: React.CSSProperties = {
-  padding: '6px 10px', textAlign: 'right', fontSize: 10, fontWeight: 700,
+  padding: '6px 6px', textAlign: 'right', fontSize: 9.5, fontWeight: 700,
   textTransform: 'uppercase', letterSpacing: 0.5, whiteSpace: 'nowrap', borderBottom: '1px solid #1a1a1a',
 }
 const sectionTitleStyle: React.CSSProperties = {
@@ -397,8 +498,9 @@ const sectionTitleStyle: React.CSSProperties = {
   textTransform: 'uppercase', letterSpacing: 0.5,
 }
 const tdLabelStyle: React.CSSProperties = {
-  padding: '4px 10px', color: '#aaa', whiteSpace: 'nowrap', fontSize: 11,
+  padding: '4px 8px', color: '#aaa', whiteSpace: 'normal', maxWidth: 190, minWidth: 150, lineHeight: 1.25, fontSize: 10.5,
 }
+const sparkTdStyle: React.CSSProperties = { padding: '2px 6px', textAlign: 'center', verticalAlign: 'middle' }
 const tdValueStyle: React.CSSProperties = {
-  padding: '4px 10px', textAlign: 'right', color: '#ddd', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums',
+  padding: '4px 6px', textAlign: 'right', color: '#ddd', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums',
 }
