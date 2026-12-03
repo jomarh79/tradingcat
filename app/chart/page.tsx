@@ -952,6 +952,7 @@ useEffect(() => {
         })) as any
       )
       const macdLine = chart.addSeries(LineSeries, lineOpts(C.success, 1), paneIdx)
+      macdLine.setData(macdData.filter(d => d.macd !== null).map(d => ({ time: d.time, value: d.macd })) as any)
             // Máximo y mínimo de la línea roja (señal) en los últimos 5 años: líneas blancas siempre visibles
       const cutoff5y = Date.now() / 1000 - 5 * 365 * 86400
       let sMax = -Infinity, sMin = Infinity
@@ -1054,33 +1055,6 @@ useEffect(() => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dailyStats, lastClose])
 
-  // ── Tabla de ratios vs. sector y vs. promedio propio ──
-  const ratioRows = useMemo(() => {
-    if (!fundamentals) return []
-    const sector = fundamentals.sectorAvg
-    const own5 = ownFiveYearAvg
-    const defs: { label: string; key: keyof RatioSet; suffix: string; higherIsBetter: boolean }[] = [
-      { label: 'P/E',         key: 'pe',            suffix: '',  higherIsBetter: false },
-      { label: 'P/S',         key: 'ps',            suffix: '',  higherIsBetter: false },
-      { label: 'P/Cash Flow', key: 'pcf',           suffix: '',  higherIsBetter: false },
-      { label: 'P/Book',      key: 'pb',            suffix: '',  higherIsBetter: false },
-      { label: 'Payout',      key: 'payoutRatio',   suffix: '%', higherIsBetter: false },
-      { label: 'Div Yield',   key: 'dividendYield', suffix: '%', higherIsBetter: true },
-    ]
-    return defs.map(d => {
-      const own = fundamentals[d.key]
-      const sec = sector?.[d.key] ?? null
-      const avg5y = own5?.[d.key] ?? null
-      const diffSector = diffPct(own, sec)
-      const diff5y = diffPct(own, avg5y)
-      const good = (diff: number | null) => diff == null ? null : d.higherIsBetter ? diff >= 0 : diff <= 0
-      return { ...d, own, sector: sec, avg5y, diffSector, diff5y, goodSector: good(diffSector), good5y: good(diff5y) }
-    })
-  }, [fundamentals, ownFiveYearAvg])
-
-  const diffColor = (good: boolean | null) => good == null ? '#444' : good ? C.success : C.danger
-  const diffText  = (d: number | null) => d != null ? `${d >= 0 ? '+' : ''}${d.toFixed(1)}%` : '—'
-
   return (
     <AppShell>
       <div style={{ maxWidth: 1400, margin: '20px auto', padding: '0 28px', color: 'white' }}>
@@ -1119,45 +1093,6 @@ useEffect(() => {
         </div>
 
         <div style={{ display: 'flex', gap: 14, marginBottom: 16, flexWrap: 'wrap', alignItems: 'flex-start' }}>
-          {fundamentals && (
-            <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: '10px 14px', maxWidth: 620 }}>
-              <div style={{ fontSize: 9, color: '#666', fontWeight: 700, letterSpacing: 0.5, marginBottom: 8, textTransform: 'uppercase' }}>
-                Ratios vs. sector {fundamentals.peerCount > 0 ? `(${fundamentals.peerCount} comparables)` : ''}
-                {ownFiveYearAvg ? ` · vs. propio promedio ${ownFiveYearAvg.yearsUsed}A` : ' · sin 10-K propio (ETF u otro caso sin reportes anuales)'}
-              </div>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11 }}>
-                <thead>
-                  <tr>
-                    {['', ticker, 'Sector', 'Diff', `${ticker} ${ownFiveYearAvg ? ownFiveYearAvg.yearsUsed : 5}A Avg.`, 'Diff'].map((h, i) => (
-                      <th key={i} style={{ textAlign: i === 0 ? 'left' : 'right', color: '#555', fontSize: 9, fontWeight: 700, padding: '2px 6px', whiteSpace: 'nowrap' }}>{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {ratioRows.map(row => (
-                    <tr key={row.label} style={{ borderTop: '1px solid #151515' }}>
-                      <td style={{ padding: '4px 6px', color: '#aaa' }}>{row.label}</td>
-                      <td style={{ padding: '4px 6px', textAlign: 'right', color: '#fff', fontWeight: 700 }}>
-                        {row.own != null ? `${row.own.toFixed(2)}${row.suffix}` : '—'}
-                      </td>
-                      <td style={{ padding: '4px 6px', textAlign: 'right', color: '#888' }}>
-                        {row.sector != null ? `${row.sector.toFixed(2)}${row.suffix}` : '—'}
-                      </td>
-                      <td style={{ padding: '4px 6px', textAlign: 'right', fontWeight: 700, color: diffColor(row.goodSector) }}>
-                        {diffText(row.diffSector)}
-                      </td>
-                      <td style={{ padding: '4px 6px', textAlign: 'right', color: '#888' }}>
-                        {row.avg5y != null ? `${row.avg5y.toFixed(2)}${row.suffix}` : '—'}
-                      </td>
-                      <td style={{ padding: '4px 6px', textAlign: 'right', fontWeight: 700, color: diffColor(row.good5y) }}>
-                        {diffText(row.diff5y)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
 
           {dailyStats && (
             <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: '10px 14px', maxWidth: 320 }}>
