@@ -505,7 +505,7 @@ const tdLabelStyle: React.CSSProperties = {
 }
 // Fondo de las secciones destacadas; la columna fija de nombres necesita un color sólido (sin transparencia) para tapar lo que pasa por debajo al hacer scroll
 const tintRow: React.CSSProperties = { background: 'rgba(0,191,255,0.06)' }
-const tintLabelBg = '#2d2e2e'
+const tintLabelBg = '#222222'
 const sparkTdStyle: React.CSSProperties = { padding: '2px 6px', textAlign: 'center', verticalAlign: 'middle' }
 const tdValueStyle: React.CSSProperties = {
   padding: '4px 6px', textAlign: 'right', color: '#ddd', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums',
