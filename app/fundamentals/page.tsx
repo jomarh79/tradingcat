@@ -76,6 +76,7 @@ interface RowDef {
 
 interface Section {
   title: string
+  tint?: boolean // fondo ligeramente distinto para destacar la sección
   rows: RowDef[]
 }
 
@@ -111,6 +112,7 @@ const SECTIONS: Section[] = [
   },
   {
     title: 'Flujo de caja',
+    tint: true,
     rows: [
       { label: 'Flujo de Caja Libre anual (Free Cash Flow)', key: 'fcf', growth: true, isCurrency: true },
       { label: 'Margen FCF (FCF / Ingresos)', key: 'fcf', ratioOf: 'revenue' },
@@ -118,6 +120,7 @@ const SECTIONS: Section[] = [
   },
   {
     title: 'Acciones',
+    tint: true,
     rows: [
       { label: 'Promedio de Acciones Diluidas (Diluted Shares)', key: 'dilutedAvgShares', growth: true, invertGrowth: true, isCurrency: true },
     ],
@@ -417,15 +420,15 @@ function FundamentalsPageInner() {
                 <tbody>
                   {SECTIONS.map((section) => (
                     <Fragment key={section.title}>
-                      <tr>
+                      <tr style={section.tint ? tintRow : undefined}>
                         <td colSpan={columns.length + 2} style={sectionTitleStyle}>
                           {section.title}
                         </td>
                       </tr>
                       {section.rows.map((row) => (
                         <Fragment key={row.label}>
-                          <tr style={{ borderTop: '1px solid #151515' }}>
-                            <td style={{ ...tdLabelStyle, position: 'sticky', left: 0, background: '#050505' }}>
+                          <tr style={{ borderTop: '1px solid #151515', ...(section.tint ? tintRow : {}) }}>
+                            <td style={{ ...tdLabelStyle, position: 'sticky', left: 0, background: section.tint ? tintLabelBg : '#050505' }}>
                               {row.label}
                             </td>
                             {columns.map((c) => (
@@ -438,8 +441,8 @@ function FundamentalsPageInner() {
                             </td>
                           </tr>
                           {row.growth && (
-                            <tr>
-                              <td style={{ ...tdLabelStyle, position: 'sticky', left: 0, background: '#050505', color: '#555', fontStyle: 'italic' }}>
+                            <tr style={section.tint ? tintRow : undefined}>
+                              <td style={{ ...tdLabelStyle, position: 'sticky', left: 0, background: section.tint ? tintLabelBg : '#050505', color: '#555', fontStyle: 'italic' }}>
                                 Crecimiento (Growth)
                               </td>
                               {columns.map((c, i) => {
@@ -500,6 +503,9 @@ const sectionTitleStyle: React.CSSProperties = {
 const tdLabelStyle: React.CSSProperties = {
   padding: '4px 8px', color: '#aaa', whiteSpace: 'normal', maxWidth: 190, minWidth: 150, lineHeight: 1.25, fontSize: 10.5,
 }
+// Fondo de las secciones destacadas; la columna fija de nombres necesita un color sólido (sin transparencia) para tapar lo que pasa por debajo al hacer scroll
+const tintRow: React.CSSProperties = { background: 'rgba(0,191,255,0.06)' }
+const tintLabelBg = '#2d2e2e'
 const sparkTdStyle: React.CSSProperties = { padding: '2px 6px', textAlign: 'center', verticalAlign: 'middle' }
 const tdValueStyle: React.CSSProperties = {
   padding: '4px 6px', textAlign: 'right', color: '#ddd', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums',
