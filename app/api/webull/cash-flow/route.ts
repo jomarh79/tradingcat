@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getWebullAccessToken } from "@/lib/webull-auth";
 import { isOwnerRequest } from "@/lib/api-auth";
+import { unaFilaPorAnio } from "@/lib/oficina/conexion/moneda-anual";
 import { WebullError, webullConfigurado, webullGet } from "../webull-get";
 
 export const dynamic = "force-dynamic";
@@ -51,7 +52,8 @@ async function load(symbol: string): Promise<Result> {
   }
   const data = await webullGet("/market-data/fundamentals/cash-flows/get", { symbol, category: "US_STOCK", type: "ANNUAL", count: "10" }, auth.token);
   const raw: RawCashFlow[] = Array.isArray(data) ? data : [];
-  const annual = raw.filter((r) => Number(r.fiscal_period) === 0).map(parse).sort((a, b) => a.fiscalYear - b.fiscalYear);
+  // Un año fiscal puede venir en dos monedas (ASML: EUR y USD): se queda el de USD.
+  const annual = unaFilaPorAnio(raw.filter((r) => Number(r.fiscal_period) === 0).map(parse)).sort((a, b) => a.fiscalYear - b.fiscalYear);
   if (!annual.length) return { status: 502, body: { success: false, symbol, error: "Sin datos de flujo de caja para este símbolo" } };
   return { status: 200, body: { success: true, symbol, annual } };
 }

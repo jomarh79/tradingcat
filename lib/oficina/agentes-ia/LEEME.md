@@ -836,3 +836,6 @@ Nuevo botón (icono balanza) en la columna Acciones: calcula al momento la misma
 
 ## v0.130 — /chart: leyenda del motivo cuando un ratio no se dibuja
 `razonSinRatio` (chart/page.tsx): cada gráfica vacía de Ratios de valuación explica por qué ("Utilidad neta negativa", "Capital contable negativo", "Flujo de caja operativo negativo", "Sin reporte anual en el proveedor…", "El proveedor no trae el número de acciones…"). La sección ahora se muestra siempre que carguen los fundamentales (antes solo si había alguna gráfica). Caso BA (Finnhub sin acciones) y ASML (20-F, sin 10-K): se resuelven instalando también v128 (Webull primero).
+
+## v0.131 — mismo año fiscal en dos monedas (Webull, ASML)
+Webull devuelve para ASML dos filas por año fiscal (EUR y USD, en orden variable). `lib/oficina/conexion/moneda-anual.ts` (`unaFilaPorAnio`: una por año, la de USD) se usa en: `/fundamentals` (tabla: ya no duplica años ni mezcla en el crecimiento), `/api/fundamentals` (historial de ratios: solo filas en USD; sin USD no se dibuja), `/api/webull/cash-flow` (en origen) y el sobre del Fundamental de la Oficina (`itemsDesdeIncomeStatement`: usa USD y avisa). La ruta `/api/webull/income-statement` no estaba en mi copia: no se tocó; los consumidores ya filtran.

@@ -6,6 +6,7 @@ import AppShell from '../AppShell'
 import { BarChart2 } from 'lucide-react'
 
 import { authedFetch } from "@/lib/authed-fetch";
+import { unaFilaPorAnio } from '@/lib/oficina/conexion/moneda-anual'
 
 interface IncomeEntry {
   fiscalYear: number
@@ -377,7 +378,7 @@ function FundamentalsPageInner() {
     return () => { cancelled = true }
   }, [ticker])
 
-  const annual = incomeData?.annual || []
+  const annual = unaFilaPorAnio(incomeData?.annual || []) // Webull a veces manda el mismo año en dos monedas (ASML): se muestra una sola, en USD
   const last10 = annual.slice(-10)
 
   const columns: Column[] = [

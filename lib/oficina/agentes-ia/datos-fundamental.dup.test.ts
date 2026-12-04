@@ -14,3 +14,17 @@ describe('income statement con dos cierres del mismo año fiscal', () => {
     expect(r.avisos.join(' ')).toContain('comparten el año fiscal');
   });
 });
+
+describe('mismo año fiscal en dos monedas (ASML)', () => {
+  it('usa la fila en USD sin importar el orden y avisa', () => {
+    const eur = { ...anual(2025, '2025-12-31', 32.67), currency: 'EUR' };
+    const usd = { ...anual(2025, '2025-12-31', 38.26), currency: 'USD' };
+    for (const orden of [[eur, usd], [usd, eur]]) {
+      const r = itemsDesdeIncomeStatement({ success: true, annual: orden, ttm: null }, { generado_en: '2026-12-03T12:00:00Z' });
+      expect(r.ok).toBe(true);
+      if (!r.ok) return;
+      expect(r.items.find(i => i.id === 'ingresos_fy2025')?.valor).toBe(38.26);
+      expect(r.avisos.join(' ')).toContain('dos monedas');
+    }
+  });
+});

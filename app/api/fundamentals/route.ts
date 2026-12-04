@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { isOwnerRequest } from '@/lib/api-auth'
+import { MONEDA_PRECIO, monedaDeFila, unaFilaPorAnio } from '@/lib/oficina/conexion/moneda-anual'
 
 // GET /api/fundamentals?symbol=AAPL
 // Trae P/E, P/S, Payout Ratio y Dividend Yield desde Finnhub (plan gratuito) — valores actuales (TTM),
@@ -257,13 +258,15 @@ async function fetchWebullHistory(origin: string, authorization: string, symbol:
     webullJson(origin, authorization, `/api/webull/cash-flow${q}`),
   ])
   const anual: any[] = Array.isArray(ingresos?.annual) ? ingresos.annual : []
-  const filas = anual
-    .filter((e) => numero(e?.fiscalYear) !== null && typeof e?.endDate === 'string' && (numero(e?.revenue) !== null || numero(e?.dilutedEps) !== null))
+  // Una fila por año fiscal y en USD (Webull manda ASML en EUR y en USD): el precio es en dólares, mezclar monedas daría ratios falsos.
+  const filas = unaFilaPorAnio(
+    anual.filter((e) => numero(e?.fiscalYear) !== null && typeof e?.endDate === 'string' && (numero(e?.revenue) !== null || numero(e?.dilutedEps) !== null)),
+  )
+    .filter((e) => monedaDeFila(e) === MONEDA_PRECIO)
     .sort((a, b) => b.fiscalYear - a.fiscalYear)
-    .filter((e, i, arr) => arr.findIndex((x) => x.fiscalYear === e.fiscalYear) === i) // un cierre por año fiscal
     .slice(0, 5)
   if (filas.length === 0) return null
-  const cfAnual: any[] = Array.isArray(flujo?.annual) ? flujo.annual : []
+  const cfAnual: any[] = unaFilaPorAnio(Array.isArray(flujo?.annual) ? flujo.annual : [])
   return filas.map((e) => {
     const f = finnhubRows.find((r) => r.year === e.fiscalYear)
     const cf = cfAnual.find((c) => c?.fiscalYear === e.fiscalYear)

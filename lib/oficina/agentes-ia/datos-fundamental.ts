@@ -68,6 +68,12 @@ export function itemsDesdeIncomeStatement(resp: unknown, opciones: { generado_en
     const igual = periodos.findIndex(x => x.etiqueta === p.etiqueta);
     if (igual >= 0) {
       const previo = periodos[igual]!;
+      // Mismo año en dos monedas (ASML: EUR y USD): se usa la de USD, la moneda del precio; no se mezclan.
+      if (previo.moneda !== p.moneda && (previo.moneda === 'USD' || p.moneda === 'USD')) {
+        if (p.moneda === 'USD') periodos[igual] = p;
+        avisos.push(`${p.etiqueta}: Webull trae el año en dos monedas (${previo.moneda} y ${p.moneda}); se usa la de USD`);
+        return;
+      }
       if (p.fecha > previo.fecha) { periodos[igual] = p; avisos.push(`${p.etiqueta}: dos cierres anuales comparten el año fiscal (${previo.fecha} y ${p.fecha}); se conserva el más reciente (${p.fecha})`); }
       else avisos.push(`${p.etiqueta}: dos cierres anuales comparten el año fiscal (${previo.fecha} y ${p.fecha}); se conserva el más reciente (${previo.fecha})`);
       return;
