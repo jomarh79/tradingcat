@@ -62,7 +62,17 @@ export function itemsDesdeIncomeStatement(resp: unknown, opciones: { generado_en
   crudos.forEach(e => {
     const fy = esObjeto(e) ? e['fiscalYear'] : undefined;
     const p = leerPeriodo(e, `fy${String(fy)}`, avisos);
-    if (p !== null) periodos.push(p);
+    if (p === null) return;
+    // Dos cierres anuales con el mismo fiscalYear (cambio de fecha de cierre, periodo de transición, ejercicio de 52/53 semanas): las etiquetas fyAAAA se repetirían
+    // y el sobre sería inválido. Se conserva el de fecha más reciente y se declara (no se mezclan ni se inventan valores).
+    const igual = periodos.findIndex(x => x.etiqueta === p.etiqueta);
+    if (igual >= 0) {
+      const previo = periodos[igual]!;
+      if (p.fecha > previo.fecha) { periodos[igual] = p; avisos.push(`${p.etiqueta}: dos cierres anuales comparten el año fiscal (${previo.fecha} y ${p.fecha}); se conserva el más reciente (${p.fecha})`); }
+      else avisos.push(`${p.etiqueta}: dos cierres anuales comparten el año fiscal (${previo.fecha} y ${p.fecha}); se conserva el más reciente (${previo.fecha})`);
+      return;
+    }
+    periodos.push(p);
   });
   const ttm = resp['ttm'] === null || resp['ttm'] === undefined ? null : leerPeriodo(resp['ttm'], PERIODO_TTM, avisos);
   if (ttm === null && (resp['ttm'] === null || resp['ttm'] === undefined)) avisos.push('ttm: sin datos en la respuesta');
