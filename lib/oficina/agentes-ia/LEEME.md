@@ -824,3 +824,6 @@ La recompra de ORCL en PMP salía NO_EVALUABLE por tres causas:
 
 ## v0.126 — ficha PMP-09 dentro del cuadro «Analizar en la Oficina»
 Se quitó el botón «Ficha PMP-09» de la columna Acciones (y `BotonAprobarFicha.tsx`). Al terminar una corrida PMP guardada (sola o en lote PMP+PCP) el cuadro muestra `FichaPmpPanel` (misma lógica de aprobación, API `/api/oficina/ficha` sin cambios). Al aprobar se repite SOLO la corrida de PMP (respetando los 30 s entre análisis) y su resultado reemplaza al anterior; PCP no se repite. Con todo aprobado muestra una línea verde. No aparece en posiciones abiertas ni en corridas de otros portafolios.
+
+## v0.127 — botón «Comparación con competidores» en la watchlist
+Nuevo botón (icono balanza) en la columna Acciones: calcula al momento la misma comparación que la Oficina (`obtenerComparacionPares`: Webull primero, Finnhub para lo demás) con los competidores de la fila. Ruta `POST /api/oficina/comparacion-pares` (solo dueño; no guarda, no crea corridas, no usa IA; 3 s entre llamadas). La tabla se extrajo a `app/oficina/TablaComparacionPares.tsx` y la usan /oficina y el botón, así que se ve igual.

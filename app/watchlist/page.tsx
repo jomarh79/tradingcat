@@ -13,6 +13,7 @@ import { AlertTriangle, BarChart2, FileText } from 'lucide-react'
 
 import { authedFetch } from "@/lib/authed-fetch";
 import BotonAnalizarOficina from './BotonAnalizarOficina'
+import BotonComparacionPares from './BotonComparacionPares'
 import CompetidoresCeldas from './CompetidoresCeldas'
 import PortafoliosEtiquetas from './PortafoliosEtiquetas'
 import { portafoliosDeRol } from '@/lib/portafolios-watchlist'
@@ -730,6 +731,7 @@ export default function WatchlistIAPage() {
             <FileText size={18} />
           </a>
           <BotonAnalizarOficina ticker={item.ticker} portafolios={portafoliosDeRol(item.rol)} competidores={item.competidores} grande />
+          <BotonComparacionPares ticker={item.ticker} competidores={item.competidores} grande />
           <button onClick={() => refreshTicker(item.ticker, item.last_updated)} disabled={!canRefresh} aria-label="Reanalizar"
             title={
               refreshingThis ? 'Analizando...' :
@@ -1075,6 +1077,7 @@ export default function WatchlistIAPage() {
                           <FileText size={14} />
                         </a>
                         <BotonAnalizarOficina ticker={item.ticker} portafolios={portafoliosDeRol(item.rol)} competidores={item.competidores} />
+                        <BotonComparacionPares ticker={item.ticker} competidores={item.competidores} />
                         <button
                           onClick={() => refreshTicker(item.ticker, item.last_updated)}
                           disabled={!canRefresh}
