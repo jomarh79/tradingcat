@@ -224,13 +224,15 @@ describe('itemsDesdeFinnhub: stock/metric', () => {
 });
 
 describe('itemsDesdeFinnhub: errores y combinación', () => {
-  it('respuestas sin la lista `data` o sin ningún reporte anual legible son errores', () => {
+  it('respuestas sin la lista `data` son errores; sin reporte anual legible solo avisa', () => {
     for (const x of [null, {}, { data: 'x' }, []]) {
       expect(itemsDesdeFinnhub({ reportado: x }, { generado_en: GEN })).toEqual({ ok: false, errores: ['finnhub financials-reported anual: falta la lista `data`'] });
       expect(itemsDesdeFinnhub({ reportado_trimestral: x }, { generado_en: GEN })).toEqual({ ok: false, errores: ['finnhub financials-reported trimestral: falta la lista `data`'] });
     }
-    expect(itemsDesdeFinnhub({ reportado: { data: [] } }, { generado_en: GEN })).toEqual({ ok: false, errores: ['finnhub financials-reported anual: no hay ningún reporte anual con fecha legible'] });
-    expect(itemsDesdeFinnhub({ reportado: { data: [rep(2026, 3, '10-Q', '2026-09-30', '2026-10-28', [], [])] } }, { generado_en: GEN }).ok).toBe(false);
+    const sinAnual = itemsDesdeFinnhub({ reportado: { data: [] } }, { generado_en: GEN });
+    expect(sinAnual.ok).toBe(true);   // v0.124: sin reporte anual de Finnhub no bloquea; se declara en avisos
+    if (sinAnual.ok) { expect(sinAnual.items).toEqual([]); expect(sinAnual.avisos.join(' ')).toContain('no hay ningún reporte anual'); }
+    expect(itemsDesdeFinnhub({ reportado: { data: [rep(2026, 3, '10-Q', '2026-09-30', '2026-10-28', [], [])] } }, { generado_en: GEN }).ok).toBe(true)
   });
   it('sin ninguna entrada devuelve una lista vacía', () => {
     expect(itemsDesdeFinnhub({}, { generado_en: GEN })).toEqual({ ok: true, items: [], avisos: [] });

@@ -815,3 +815,6 @@ La recompra de ORCL en PMP salía NO_EVALUABLE por tres causas:
 
 ## v0.123 — velas antiguas incoherentes del proveedor
 `depurarVelasIncoherentes` (calculos.ts): hasta 3 velas con precios incoherentes y ninguna entre las últimas 30 se omiten y se declaran en `motivos`; si hay más o alguna es reciente, sigue fallando (pendiente). Caso CVS vela 2023-06-05. Aplica a velas diarias y semanales.
+
+## v0.124 — Finnhub sin reporte anual ya no bloquea el análisis
+`itemsDesdeFinnhub`: si no hay ningún reporte anual legible (empresa reciente, ETF/fondo, caso VSXY) se avisa y se omiten los datos anuales de Finnhub en vez de fallar con "datos de Finnhub inválidos". Webull (estado de resultados) sigue siendo la fuente principal; si tampoco hay datos allí, sigue fallando por "datos insuficientes".

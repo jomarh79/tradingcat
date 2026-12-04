@@ -112,7 +112,6 @@ const SECTIONS: Section[] = [
   },
   {
     title: 'Flujo de caja',
-    tint: true,
     rows: [
       { label: 'Flujo de Caja Libre anual (Free Cash Flow)', key: 'fcf', growth: true, isCurrency: true },
       { label: 'Margen FCF (FCF / Ingresos)', key: 'fcf', ratioOf: 'revenue' },
@@ -120,7 +119,6 @@ const SECTIONS: Section[] = [
   },
   {
     title: 'Acciones',
-    tint: true,
     rows: [
       { label: 'Promedio de Acciones Diluidas (Diluted Shares)', key: 'dilutedAvgShares', growth: true, invertGrowth: true, isCurrency: true },
     ],

@@ -140,9 +140,12 @@ export function itemsDesdeFinnhub(e: EntradaFinnhub, o: { generado_en: string; a
       if (mismoAnio !== undefined) { avisos.push(`fy${r.year}: dos cierres distintos (${mismoAnio.fin} y ${r.fin}) comparten el año fiscal; se conserva el más reciente (${mismoAnio.fin})`); continue; }
       anuales.push(r);
     }
-    if (anuales.length === 0) return { ok: false, errores: ['finnhub financials-reported anual: no hay ningún reporte anual con fecha legible'] };
-    ultimoAnual = anuales[0]!.fin;
-    for (const r of anuales.slice(0, anios)) items.push(...itemsDeReporte(r, `fy${r.year}`, false, avisos));
+    // Finnhub complementa a Webull (estado de resultados): una empresa reciente o sin 10-K anual no debe impedir el análisis. Se declara y se sigue.
+    if (anuales.length === 0) avisos.push('finnhub financials-reported anual: no hay ningún reporte anual con fecha legible (empresa reciente o sin reporte anual); se omiten los datos anuales de balance y flujo de Finnhub');
+    else {
+      ultimoAnual = anuales[0]!.fin;
+      for (const r of anuales.slice(0, anios)) items.push(...itemsDeReporte(r, `fy${r.year}`, false, avisos));
+    }
   }
   if (e.reportado_trimestral !== undefined) {
     const rs = leerReportes(e.reportado_trimestral, 'finnhub financials-reported trimestral', avisos);
