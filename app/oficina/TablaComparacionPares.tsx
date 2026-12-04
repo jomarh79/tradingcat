@@ -5,7 +5,13 @@ import type { ComparacionParesDetalle } from '@/lib/oficina/conexion/corridas-le
 // Tabla de «Comparación con competidores». La usan /oficina (corrida guardada) y el botón de la watchlist (cálculo al momento): misma tabla en los dos lados.
 const C = { success: '#22c55e', danger: '#f43f5e', warning: '#eab308' }
 
-export default function TablaComparacionPares({ c }: { c: ComparacionParesDetalle }) {
+// Tipo propio y tolerante (paises, fuentes y en_ranking opcionales): sirve tanto al detalle de /oficina como a la respuesta de la API.
+type ParesParaTabla = Omit<ComparacionParesDetalle, 'paises' | 'metricas'> & {
+  paises?: ComparacionParesDetalle['paises']
+  metricas: Array<Omit<ComparacionParesDetalle['metricas'][number], 'fuentes' | 'en_ranking'> & { fuentes?: Record<string, string | null>; en_ranking?: boolean }>
+}
+
+export default function TablaComparacionPares({ c }: { c: ParesParaTabla }) {
   return (
     <>
             {c.sugerencia && (
