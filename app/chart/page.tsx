@@ -248,6 +248,28 @@ function computeDailyRatioSeries(
   return { pe, ps, pcf, pb }
 }
 
+// Leyenda cuando un ratio no se puede dibujar: dice POR QUÉ (utilidad neta negativa, capital contable negativo, etc.) en vez de dejar un hueco sin explicación.
+type RatioKind = 'pe' | 'ps' | 'pcf' | 'pb'
+const CAMPO_DEL_RATIO: Record<RatioKind, 'eps' | 'revenue' | 'operatingCashFlow' | 'stockholdersEquity'> = { pe: 'eps', ps: 'revenue', pcf: 'operatingCashFlow', pb: 'stockholdersEquity' }
+const MOTIVO_NEGATIVO: Record<RatioKind, string> = {
+  pe: 'Utilidad neta negativa: el P/E no existe cuando las ganancias por acción son negativas',
+  ps: 'Ingresos no positivos: el P/S no se puede calcular',
+  pcf: 'Flujo de caja operativo negativo: el P/CF no existe cuando el flujo es negativo',
+  pb: 'Capital contable negativo: el P/B no existe cuando el capital contable es negativo',
+}
+function razonSinRatio(kind: RatioKind, ownHistory: OwnHistoryEntry[] | undefined): string {
+  if (!ownHistory || ownHistory.length === 0) return 'Sin reporte anual en el proveedor (ETF, empresa extranjera o sin 10-K)'
+  const campo = CAMPO_DEL_RATIO[kind]
+  const vals = ownHistory.map(h => h[campo] as number | null | undefined)
+  const conDato = vals.filter((v): v is number => typeof v === 'number')
+  if (conDato.length > 0 && conDato.every(v => v <= 0)) return MOTIVO_NEGATIVO[kind]
+  if (conDato.length === 0 || ownHistory.some(h => h.sharesOutstanding == null)) {
+    if (conDato.length === 0) return 'El proveedor no trae este dato para la empresa'
+    return 'El proveedor no trae el número de acciones para esta empresa'
+  }
+  return 'Muy pocos periodos con dato positivo para dibujar el historial'
+}
+
 // ── Carga de datos ──────────────────────────────────────────────────────────
 const loadDailyStats = async (sym: string): Promise<DailyStats | null> => {
   const res = await fetch('/api/chart-data', {
@@ -298,7 +320,7 @@ function observeWidth(el: HTMLElement, chart: IChartApi) {
 
 // Mini gráfica de cada ratio — mismo estilo que "Dividendo vs precio": historial diario de hasta 10 años. Verde si el ratio está
 // por debajo de su promedio de los últimos 5 años (barato) y rojo si está por encima (caro). Líneas: promedio 5A, valor actual, máximo y mínimo.
-function RatioMiniChart({ title, color, data }: { title: string; color: string; data: RatioPoint[] }) {
+function RatioMiniChart({ title, color, data, vacio }: { title: string; color: string; data: RatioPoint[]; vacio?: string }) {
   const ref = useRef<HTMLDivElement>(null)
 
   const stats = useMemo(() => {
@@ -366,7 +388,7 @@ function RatioMiniChart({ title, color, data }: { title: string; color: string; 
         )}
       </div>
       {(!data || data.length === 0) ? (
-        <div style={{ padding: 40, textAlign: 'center', color: '#444', fontSize: 11 }}>Sin datos suficientes</div>
+        <div style={{ padding: 40, textAlign: 'center', color: '#666', fontSize: 11, lineHeight: 1.5 }}>{vacio ?? 'Sin datos suficientes'}</div>
       ) : (
         <div ref={ref} style={{ width: '100%', height: RATIO_CHART_HEIGHT }} />
       )}
@@ -1201,17 +1223,17 @@ useEffect(() => {
         )}
 
         {/* ── Ratios de valuación — 4 gráficas independientes ── */}
-        {ticker && hasRatioCharts && (
+        {ticker && fundamentals && (
           <div style={{ marginTop: 24 }}>
             <div style={{ fontSize: 11, color: '#666', fontWeight: 700, marginBottom: 10, textTransform: 'uppercase', letterSpacing: 0.5 }}>
              Ratios de valuación — (Azul = valor actual · amarillo = prom 5A · blancas = máx y mín)
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
-              <RatioMiniChart title="Price / Earnings" color="#facc15" data={dailyRatioSeries.pe} />
-              <RatioMiniChart title="Price / Sales" color="#22d3ee" data={dailyRatioSeries.ps} />
-              <RatioMiniChart title="Price / Cash Flow" color="#a78bfa" data={dailyRatioSeries.pcf} />
-              <RatioMiniChart title="Price / Book" color="#f97316" data={dailyRatioSeries.pb} />
+              <RatioMiniChart title="Price / Earnings" color="#facc15" data={dailyRatioSeries.pe} vacio={razonSinRatio('pe', fundamentals.ownHistory)} />
+              <RatioMiniChart title="Price / Sales" color="#22d3ee" data={dailyRatioSeries.ps} vacio={razonSinRatio('ps', fundamentals.ownHistory)} />
+              <RatioMiniChart title="Price / Cash Flow" color="#a78bfa" data={dailyRatioSeries.pcf} vacio={razonSinRatio('pcf', fundamentals.ownHistory)} />
+              <RatioMiniChart title="Price / Book" color="#f97316" data={dailyRatioSeries.pb} vacio={razonSinRatio('pb', fundamentals.ownHistory)} />
             </div>
 
             <div style={{ fontSize: 9, color: '#444', marginTop: 8 }}>
