@@ -260,7 +260,7 @@ const loadDailyStats = async (sym: string): Promise<DailyStats | null> => {
 }
 
 const loadFundamentals = async (sym: string): Promise<Fundamentals | null> => {
-  const res = await fetch(`/api/fundamentals?symbol=${encodeURIComponent(sym)}`)
+  const res = await authedFetch(`/api/fundamentals?symbol=${encodeURIComponent(sym)}`)
   const data = await res.json()
   return data.error ? null : data
 }

@@ -1,10 +1,14 @@
 import { NextResponse } from 'next/server'
+import { isOwnerRequest } from '@/lib/api-auth'
 
 // GET /api/fundamentals?symbol=AAPL
 // Trae P/E, P/S, Payout Ratio y Dividend Yield desde Finnhub (plan gratuito) — valores actuales (TTM),
 // más el promedio de esos mismos ratios entre las empresas comparables de su sector (peers).
 // También trae el historial propio (últimos 5 años de 10-K) incluyendo flujo de caja operativo y
 // capital contable, usado en el chart page para construir las series diarias de P/E, P/S, P/CF y P/B.
+// v0.128: el historial propio usa Webull PRIMERO (estado de resultados y flujo de caja anuales, solo si la petición trae la sesión del dueño) y Finnhub
+// completa lo que Webull no trae (capital contable, dividendos) o lo reemplaza si Webull falla. Para empresas con varias clases de acciones
+// (GOOG/GOOGL) el 10-K de Finnhub se pide con el símbolo de la clase que presenta el reporte.
 
 const FINNHUB_URL = 'https://finnhub.io/api/v1'
 const FETCH_TIMEOUT_MS = 10_000
@@ -155,6 +159,9 @@ const CONCEPT_CANDIDATES = {
   ],
 }
 
+// Misma empresa, otra clase de acciones: Finnhub guarda los 10-K recientes bajo el símbolo de la clase que los presenta (GOOG devolvía solo reportes de 2011-2015 vacíos).
+const SIMBOLO_10K: Record<string, string> = { GOOG: 'GOOGL' }
+
 const SECTIONS = ['ic', 'bs', 'cf'] as const // income statement, balance sheet, cash flow
 
 // Un índice por reporte (concepto → valor, primera aparición) en vez de recorrer las listas por cada búsqueda.
@@ -184,7 +191,7 @@ function findConcept(idx: ReturnType<typeof indexReport>, candidates: string[]):
 // ok=false → falló la petición (no se guarda en caché); ok=true con lista vacía → ETF/extranjero sin 10-K
 async function fetchOwnHistory(symbol: string, apiKey: string): Promise<{ rows: any[]; ok: boolean }> {
   try {
-    const data = await finnhubGet('/stock/financials-reported', { symbol, freq: 'annual' }, apiKey)
+    const data = await finnhubGet('/stock/financials-reported', { symbol: SIMBOLO_10K[symbol] ?? symbol, freq: 'annual' }, apiKey)
     const reports: any[] = Array.isArray(data?.data) ? data.data : []
 
     // Solo 10-K, un reporte por año (el más reciente si hay duplicados/enmiendas), últimos 5 años
@@ -222,6 +229,60 @@ async function fetchOwnHistory(symbol: string, apiKey: string): Promise<{ rows: 
   } catch {
     return { rows: [], ok: false }
   }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   HISTORIAL PROPIO DESDE WEBULL (primero) + FINNHUB (lo que falte)
+───────────────────────────────────────────────────────────── */
+
+const numero = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+const DIAS_PRESENTACION_ESTIMADA = 60 // Webull no trae la fecha de presentación del 10-K: se estima 60 días tras el cierre (plazo de las grandes empresas)
+
+async function webullJson(origin: string, authorization: string, path: string): Promise<any | null> {
+  try {
+    const res = await fetch(`${origin}${path}`, { headers: { Accept: 'application/json', Authorization: authorization }, cache: 'no-store', signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
+    if (!res.ok) return null
+    const j = await res.json()
+    return j?.success === true ? j : null
+  } catch {
+    return null
+  }
+}
+
+/** Últimos 5 años fiscales de Webull; null si Webull no trae estado de resultados. El capital contable y los dividendos se completan con las filas de Finnhub del mismo año. */
+async function fetchWebullHistory(origin: string, authorization: string, symbol: string, finnhubRows: any[]): Promise<any[] | null> {
+  const q = `?symbol=${encodeURIComponent(symbol)}`
+  const [ingresos, flujo] = await Promise.all([
+    webullJson(origin, authorization, `/api/webull/income-statement${q}`),
+    webullJson(origin, authorization, `/api/webull/cash-flow${q}`),
+  ])
+  const anual: any[] = Array.isArray(ingresos?.annual) ? ingresos.annual : []
+  const filas = anual
+    .filter((e) => numero(e?.fiscalYear) !== null && typeof e?.endDate === 'string' && (numero(e?.revenue) !== null || numero(e?.dilutedEps) !== null))
+    .sort((a, b) => b.fiscalYear - a.fiscalYear)
+    .filter((e, i, arr) => arr.findIndex((x) => x.fiscalYear === e.fiscalYear) === i) // un cierre por año fiscal
+    .slice(0, 5)
+  if (filas.length === 0) return null
+  const cfAnual: any[] = Array.isArray(flujo?.annual) ? flujo.annual : []
+  return filas.map((e) => {
+    const f = finnhubRows.find((r) => r.year === e.fiscalYear)
+    const cf = cfAnual.find((c) => c?.fiscalYear === e.fiscalYear)
+    const fin = new Date(String(e.endDate).slice(0, 10) + 'T00:00:00Z')
+    fin.setUTCDate(fin.getUTCDate() + DIAS_PRESENTACION_ESTIMADA)
+    return {
+      year: e.fiscalYear,
+      endDate: e.endDate,
+      filedDate: f?.filedDate ?? (Number.isNaN(fin.getTime()) ? null : fin.toISOString().slice(0, 10)),
+      eps: numero(e.dilutedEps) ?? f?.eps ?? null,
+      revenue: numero(e.revenue) ?? f?.revenue ?? null,
+      sharesOutstanding: numero(e.dilutedAvgShares) ?? f?.sharesOutstanding ?? null,
+      dividendPerShare: f?.dividendPerShare ?? null,
+      operatingCashFlow: numero(cf?.cfo) ?? f?.operatingCashFlow ?? null,
+      stockholdersEquity: f?.stockholdersEquity ?? null,
+      depreciationAmortization: numero(cf?.dna) ?? f?.depreciationAmortization ?? null,
+      capitalExpenditures: numero(cf?.capex) !== null ? Math.abs(cf.capex) : f?.capitalExpenditures ?? null,
+    }
+  })
 }
 
 /* ─────────────────────────────────────────────────────────────
@@ -288,8 +349,12 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Falta la variable de entorno FINNHUB_API_KEY (o NEXT_PUBLIC_FINNHUB_KEY) en este proyecto' }, { status: 500 })
   }
 
+  // Webull solo con la sesión del dueño (esta ruta no exigía sesión y no debe abrir los datos de Webull a cualquiera).
+  const authorization = request.headers.get('authorization')
+  const conWebull = authorization !== null && (await isOwnerRequest(request))
+  const cacheKey = `${symbol}|${conWebull ? 'w' : 'f'}`
   try {
-    const { status, body } = await memo(responseStore, responseInflight, MAX_RESPONSES, symbol, async () => {
+    const { status, body } = await memo(responseStore, responseInflight, MAX_RESPONSES, cacheKey, async () => {
       const ownMetric = await fetchMetric(symbol, apiKey) // si falla (429, red) se propaga y no se guarda nada
       if (!ownMetric) {
         return { data: { status: 502, body: { error: `Sin datos fundamentales para ${symbol}` } }, ttl: TTL_EMPTY_MS }
@@ -297,6 +362,13 @@ export async function GET(request: Request) {
 
       // Solo si el símbolo tiene datos se gastan las llamadas de sector e historial, y van en paralelo
       const [sector, history] = await Promise.all([fetchSectorAvg(symbol, apiKey), fetchOwnHistory(symbol, apiKey)])
+      let ownHistory = history.rows
+      let webullFallo = false
+      if (conWebull && authorization) {
+        const w = await fetchWebullHistory(new URL(request.url).origin, authorization, symbol, history.rows)
+        if (w !== null) ownHistory = w
+        else webullFallo = true
+      }
 
       return {
         data: {
@@ -306,10 +378,10 @@ export async function GET(request: Request) {
             ...extractRatios(ownMetric),
             sectorAvg: sector.sectorAvg,
             peerCount: sector.peerCount,
-            ownHistory: history.rows,
+            ownHistory,
           },
         },
-        ttl: sector.ok && history.ok ? TTL_OK_MS : TTL_PARTIAL_MS,
+        ttl: sector.ok && history.ok && !webullFallo ? TTL_OK_MS : TTL_PARTIAL_MS,
       }
     })
 

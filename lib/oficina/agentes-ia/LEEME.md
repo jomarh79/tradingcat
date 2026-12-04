@@ -827,3 +827,6 @@ Se quitó el botón «Ficha PMP-09» de la columna Acciones (y `BotonAprobarFich
 
 ## v0.127 — botón «Comparación con competidores» en la watchlist
 Nuevo botón (icono balanza) en la columna Acciones: calcula al momento la misma comparación que la Oficina (`obtenerComparacionPares`: Webull primero, Finnhub para lo demás) con los competidores de la fila. Ruta `POST /api/oficina/comparacion-pares` (solo dueño; no guarda, no crea corridas, no usa IA; 3 s entre llamadas). La tabla se extrajo a `app/oficina/TablaComparacionPares.tsx` y la usan /oficina y el botón, así que se ve igual.
+
+## v0.128 — gráficas de ratios de valuación (/chart) con Webull primero
+`app/api/fundamentals/route.ts`: el historial propio (`ownHistory`, últimos 5 años) sale de Webull (estado de resultados + flujo de caja anuales) cuando la petición trae la sesión del dueño; Finnhub completa capital contable/dividendos (y reemplaza a Webull si falla). `filedDate` de Webull se estima como cierre + 60 días. GOOG pide su 10-K a Finnhub como GOOGL (`SIMBOLO_10K`; GOOG solo devolvía reportes 2011-2015 vacíos). `app/chart/page.tsx` ahora llama con `authedFetch`. P/B de tickers sin capital contable en Finnhub sigue sin dibujarse (no hay ruta de balance de Webull).
