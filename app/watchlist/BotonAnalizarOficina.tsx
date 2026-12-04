@@ -1,10 +1,11 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Play } from 'lucide-react'
 import { authedFetch } from '@/lib/authed-fetch'
 import { tieneCompetidor } from '@/lib/competidores'
 import { portafoliosParaCorrida } from '@/lib/portafolios-watchlist'
+import FichaPmpPanel from './FichaPmpPanel'
 
 // Botón «Analizar en la Oficina» de la watchlist y de Trades abiertos: hace lo mismo que analizar-fundamental.ps1 (con -ConToken -Guardar), sin abrir PowerShell.
 // Todo el código vive aquí; la página solo dibuja <BotonAnalizarOficina ticker=... portafolios=... />.
@@ -62,6 +63,24 @@ export default function BotonAnalizarOficina({ ticker, portafolios, portafolioNo
   const [loteActual, setLoteActual] = useState('')
   const [loteRes, setLoteRes] = useState<{ portafolio: string; res: Resultado | null; fallo: string }[]>([])
 
+  // v0.126: la ficha PMP-09 se aprueba aquí, al terminar la corrida de PMP; al aprobar se repite SOLO la corrida de PMP.
+  const ultimoInicio = useRef(0)
+  const [versionFicha, setVersionFicha] = useState(0)
+  const reanalizarPmp = async () => {
+    setCorriendo(true); setFallo('')
+    try {
+      const falta = ESPERA_ENTRE_ANALISIS_MS - (Date.now() - ultimoInicio.current)
+      if (falta > 0) await new Promise(x => setTimeout(x, falta))
+      if (modoLote !== null) setLoteActual('PMP')
+      const o = await llamar('PMP', montoPor('PMP'))
+      if (modoLote !== null) setLoteRes(prev => prev.map(x => (x.portafolio === 'PMP' ? { portafolio: 'PMP', res: o.res, fallo: o.fallo } : x)))
+      else { setRes(o.res); setFallo(o.fallo) }
+      setVersionFicha(v => v + 1)
+    } finally {
+      setLoteActual(''); setCorriendo(false)
+    }
+  }
+
   const abrir = () => {
     if (corriendo) { setAbierto(true); return }
     // Watchlist: una corrida necesita al menos un competidor (Trades abiertos no pasa la prop y no se exige)
@@ -83,6 +102,7 @@ export default function BotonAnalizarOficina({ ticker, portafolios, portafolioNo
     if (m !== '' && !/^\d{1,9}(\.\d{1,2})?$/.test(m)) return { res: null, fallo: 'El monto debe ser un número positivo en USD con hasta 2 decimales' }
     for (let intento = 0; intento < 2; intento++) {
       try {
+        ultimoInicio.current = Date.now()
         const r = await authedFetch('/api/oficina/analisis-fundamental', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ ticker, portafolio: portafolioUsado, con_director: true, guardar: true, ...(m !== '' ? { monto: Number(m) } : {}), ...(evaluacion !== undefined ? { evaluacion } : {}) }),
@@ -236,6 +256,10 @@ export default function BotonAnalizarOficina({ ticker, portafolios, portafolioNo
                 {x.res ? tarjetaRes(x.res) : <div style={{ color: '#f43f5e', fontSize: 12 }}>{x.fallo}</div>}
               </div>
             ))}
+
+            {!corriendo && !abierta && (modoLote !== null ? modoLote.includes('PMP') : portafolio === 'PMP' && !elegirAMano) && (modoLote !== null ? loteRes.some(x => x.portafolio === 'PMP' && x.res?.ok === true) : res?.ok === true) && (
+              <FichaPmpPanel key={versionFicha} ticker={ticker} onAprobada={() => { void reanalizarPmp() }} />
+            )}
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
               <button onClick={() => setAbierto(false)} disabled={corriendo} style={{ background: '#0a0a0a', color: '#aaa', border: '1px solid #222', padding: '8px 14px', borderRadius: 6, cursor: corriendo ? 'default' : 'pointer', fontSize: 13 }}>Cerrar</button>
