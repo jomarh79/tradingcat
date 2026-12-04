@@ -217,7 +217,7 @@ function buildFcfIndex(cf: CashFlowApiResponse | null): DaIndex {
    GRÁFICA PEQUEÑA (una barra por año; verde = positivo, rojo = negativo)
 ───────────────────────────────────────────────────────────── */
 
-function Spark({ values, labels, format }: { values: (number | null)[]; labels: string[]; format: (v: number) => string }) {
+function Spark({ values, labels, format, onOpen }: { values: (number | null)[]; labels: string[]; format: (v: number) => string; onOpen?: () => void }) {
   const W = 88, H = 28
   const nums = values.filter((v): v is number => v != null && Number.isFinite(v))
   if (nums.length < 2) return <span style={{ color: '#333' }}>—</span>
@@ -228,7 +228,8 @@ function Spark({ values, labels, format }: { values: (number | null)[]; labels: 
   const slot = W / values.length
   const bw = Math.max(2, slot - 2)
   return (
-    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ display: 'block', margin: '0 auto' }}>
+    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ display: 'block', margin: '0 auto', cursor: onOpen ? 'zoom-in' : undefined }}
+      onClick={onOpen} role={onOpen ? 'button' : undefined} aria-label={onOpen ? 'Ampliar gráfica' : undefined}>
       {values.map((v, i) => {
         if (v == null || !Number.isFinite(v)) return null
         const h = Math.max(1, (Math.abs(v) / range) * H)
@@ -240,6 +241,79 @@ function Spark({ values, labels, format }: { values: (number | null)[]; labels: 
         )
       })}
     </svg>
+  )
+}
+
+/* ─────────────────────────────────────────────────────────────
+   GRÁFICA AMPLIADA (clic en una gráfica pequeña): mismas barras, con ejes, valor sobre cada barra y detalle al pasar el cursor
+───────────────────────────────────────────────────────────── */
+
+interface Ampliada { titulo: string; values: (number | null)[]; labels: string[]; format: (v: number) => string }
+
+function GraficaAmpliada({ g, onClose }: { g: Ampliada; onClose: () => void }) {
+  const [hover, setHover] = useState<number | null>(null)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  const W = 920, H = 380, L = 78, R = 16, T = 28, B = 34
+  const nums = g.values.filter((v): v is number => v != null && Number.isFinite(v))
+  const max = Math.max(0, ...nums)
+  const min = Math.min(0, ...nums)
+  const range = max - min || 1
+  const plotH = H - T - B
+  const yOf = (v: number) => T + ((max - v) / range) * plotH
+  const zeroY = yOf(0)
+  const slot = (W - L - R) / Math.max(1, g.values.length)
+  const bw = Math.min(64, Math.max(6, slot * 0.62))
+  const ticks = Array.from({ length: 5 }, (_, i) => min + (range * i) / 4)
+  // variación contra la barra anterior (solo si ambas existen y la anterior no es cero)
+  const cambio = (i: number): number | null => {
+    const a = g.values[i], b = g.values[i - 1]
+    return i > 0 && a != null && b != null && b !== 0 ? ((a - b) / Math.abs(b)) * 100 : null
+  }
+
+  return (
+    <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.82)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 12 }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ background: '#080808', border: '1px solid #1a1a1a', borderRadius: 12, width: '100%', maxWidth: 1000, padding: 16 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+          <div style={{ fontWeight: 900, fontSize: 15, color: '#00bfff' }}>{g.titulo}</div>
+          <button onClick={onClose} aria-label="Cerrar" style={{ background: 'none', border: 'none', color: '#888', fontSize: 24, cursor: 'pointer', lineHeight: 1 }}>×</button>
+        </div>
+        <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto', display: 'block' }}>
+          {ticks.map((t, i) => (
+            <g key={i}>
+              <line x1={L} x2={W - R} y1={yOf(t)} y2={yOf(t)} stroke="#1a1a1a" />
+              <text x={L - 8} y={yOf(t) + 4} textAnchor="end" fontSize={11} fill="#777">{g.format(t)}</text>
+            </g>
+          ))}
+          <line x1={L} x2={W - R} y1={zeroY} y2={zeroY} stroke="#444" />
+          {g.values.map((v, i) => {
+            const cx = L + slot * i + slot / 2
+            const activa = hover === i
+            return (
+              <g key={i} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
+                <rect x={cx - slot / 2} y={T} width={slot} height={plotH} fill={activa ? 'rgba(255,255,255,0.05)' : 'transparent'} />
+                {v != null && Number.isFinite(v) && (
+                  <>
+                    <rect x={cx - bw / 2} y={v >= 0 ? yOf(v) : zeroY} width={bw} height={Math.max(1, Math.abs(yOf(v) - zeroY))} rx={2} fill={v >= 0 ? '#22c55e' : '#f43f5e'} opacity={activa || hover === null ? 1 : 0.55} />
+                    <text x={cx} y={v >= 0 ? yOf(v) - 6 : yOf(v) + 14} textAnchor="middle" fontSize={11} fontWeight={activa ? 800 : 600} fill="#ddd">{g.format(v)}</text>
+                  </>
+                )}
+                <text x={cx} y={H - 12} textAnchor="middle" fontSize={11} fill={activa ? '#fff' : '#888'}>{g.labels[i]}</text>
+              </g>
+            )
+          })}
+        </svg>
+        <div style={{ minHeight: 18, marginTop: 6, fontSize: 12, color: '#aaa', textAlign: 'center' }}>
+          {hover !== null && g.values[hover] != null
+            ? <>{g.labels[hover]}: <b style={{ color: '#fff' }}>{g.format(g.values[hover] as number)}</b>{cambio(hover) !== null && <> · vs año anterior <b style={{ color: (cambio(hover) as number) >= 0 ? '#22c55e' : '#f43f5e' }}>{fmtPercent(cambio(hover))}</b></>}</>
+            : 'Pasa el cursor sobre una barra para ver el detalle · Esc o clic fuera para cerrar'}
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -258,6 +332,7 @@ function FundamentalsPageInner() {
   const [cfLoading, setCfLoading] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [ampliada, setAmpliada] = useState<Ampliada | null>(null)
 
   useEffect(() => {
     setIncomeData(null)
@@ -435,7 +510,8 @@ function FundamentalsPageInner() {
                               </td>
                             ))}
                             <td style={sparkTdStyle}>
-                              <Spark values={rowSeries(row)} labels={sparkLabels} format={sparkFormat(row)} />
+                              <Spark values={rowSeries(row)} labels={sparkLabels} format={sparkFormat(row)}
+                                onOpen={() => setAmpliada({ titulo: `${row.label} · ${ticker}`, values: rowSeries(row), labels: sparkLabels, format: sparkFormat(row) })} />
                             </td>
                           </tr>
                           {row.growth && (
@@ -478,6 +554,7 @@ function FundamentalsPageInner() {
           </>
         )}
       </div>
+      {ampliada && <GraficaAmpliada g={ampliada} onClose={() => setAmpliada(null)} />}
     </AppShell>
   )
 }

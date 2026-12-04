@@ -830,3 +830,6 @@ Nuevo botón (icono balanza) en la columna Acciones: calcula al momento la misma
 
 ## v0.128 — gráficas de ratios de valuación (/chart) con Webull primero
 `app/api/fundamentals/route.ts`: el historial propio (`ownHistory`, últimos 5 años) sale de Webull (estado de resultados + flujo de caja anuales) cuando la petición trae la sesión del dueño; Finnhub completa capital contable/dividendos (y reemplaza a Webull si falla). `filedDate` de Webull se estima como cierre + 60 días. GOOG pide su 10-K a Finnhub como GOOGL (`SIMBOLO_10K`; GOOG solo devolvía reportes 2011-2015 vacíos). `app/chart/page.tsx` ahora llama con `authedFetch`. P/B de tickers sin capital contable en Finnhub sigue sin dibujarse (no hay ruta de balance de Webull).
+
+## v0.129 — /fundamentals: clic en una gráfica de Tendencia la amplía
+`app/fundamentals/page.tsx`: al hacer clic en la mini gráfica de cualquier fila se abre una gráfica grande (ejes, valor sobre cada barra, detalle y variación contra el año anterior al pasar el cursor; Esc o clic fuera cierran). Mismos datos que la mini (años completos, verde/rojo).
