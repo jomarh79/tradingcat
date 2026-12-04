@@ -571,8 +571,8 @@ describe('v0.14: guardado con el Técnico', () => {
     expect(r.cuerpo['avisos_velas']).toEqual([expect.stringContaining('velas semanales (chart-data): HTTP 429')]);
     expect(r.cuerpo['tecnico']).toMatchObject({ estado: 'ok' });
   });
-  it('velas con precios incoherentes: el cálculo no se hace con ellas y se declara (no se corrige)', async () => {
-    const malas = DIARIAS_PRUEBA(); malas[10] = { ...malas[10]!, high: malas[10]!.low - 1 };
+  it('velas con precios incoherentes RECIENTES: el cálculo no se hace con ellas y se declara (no se corrige)', async () => {
+    const malas = DIARIAS_PRUEBA(); const k = malas.length - 5; malas[k] = { ...malas[k]!, high: malas[k]!.low - 1 };
     const t = montar({ chart: { dia: respuestaChart('GKOS', '1day', malas) } });
     const r = await t.ejecutar();
     expect(r.cuerpo['tecnico']).toMatchObject({ estado: 'error', calculo_codigo: { estado: 'pendiente' } });

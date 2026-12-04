@@ -17,6 +17,7 @@
 //   - Serie semanal inválida: se calcula sin velas semanales y queda declarado en `motivos`.
 
 import { calcularTecnico, detonantePara, validarVelas } from '../tecnico';
+import { depurarVelasIncoherentes } from '../tecnico/calculos';
 import type { Candle, SnapshotTecnico } from '../tecnico';
 import type { Detonante, UsoSenales } from '../tecnico/detonantes';
 import { CALENDARIO_NYSE, ZONA_OFICINA, fechaEnZona } from './calendario';
@@ -136,16 +137,21 @@ function prepararSinReferencias(
   const fecha_evaluacion = fechaEnZona(ahora, ZONA_OFICINA);
 
   const motivos: string[] = [];
-  const errDia = validarVelas(entrada.velas_diarias);
+  const depDia = depurarVelasIncoherentes(entrada.velas_diarias);
+  const diarias = depDia.velas;
+  for (const d of depDia.descartadas) motivos.push(`vela diaria ${d.fecha} omitida: precios incoherentes en el proveedor (dato antiguo; el resto del historial se usa)`);
+  const errDia = validarVelas(diarias);
   if (errDia) return base('pendiente', [`velas_diarias_invalidas: ${errDia}`], { fecha_evaluacion });
-  let semanales = entrada.velas_semanales;
+  const depSem = depurarVelasIncoherentes(entrada.velas_semanales);
+  for (const d of depSem.descartadas) motivos.push(`vela semanal ${d.fecha} omitida: precios incoherentes en el proveedor (dato antiguo; el resto del historial se usa)`);
+  let semanales = depSem.velas;
   const errSem = validarVelas(semanales);
   if (errSem) {
     motivos.push(`velas_semanales_invalidas: ${errSem}`);
     semanales = [];
   }
 
-  const fechaDia = fechaDeUltima(entrada.velas_diarias);
+  const fechaDia = fechaDeUltima(diarias);
   const fechaSem = fechaDeUltima(semanales);
   const cierre = confirmarCierreVelas({
     mercado: entrada.mercado, evaluado_en: entrada.evaluado_en,
@@ -166,7 +172,7 @@ function prepararSinReferencias(
 
   const snapshot = calcularTecnico({
     ticker: entrada.ticker, fecha_evaluacion, fuente: entrada.fuente,
-    velas_diarias: entrada.velas_diarias, velas_semanales: semanales,
+    velas_diarias: diarias, velas_semanales: semanales,
     ultima_vela_diaria_cerrada: cierre.ultima_vela_diaria_cerrada,
     ultima_vela_semanal_cerrada: cierre.ultima_vela_semanal_cerrada,
   });

@@ -32,6 +32,27 @@ export function validarVelas(velas: Candle[]): string | null {
   return null;
 }
 
+export const MAX_VELAS_DEPURABLES = 3;
+export const VELAS_RECIENTES_PROTEGIDAS = 30;
+
+/** Quita velas con precios incoherentes (open/close fuera de máximo-mínimo, máximo < mínimo) SOLO si son pocas (≤3) y antiguas
+ *  (ninguna entre las últimas 30): un error puntual del proveedor en el historial no debe tirar todo el análisis. No inventa ni corrige
+ *  valores: la vela se omite y se declara. Si hay demasiadas o alguna es reciente, devuelve la serie intacta (la validación normal falla). */
+export function depurarVelasIncoherentes(velas: Candle[]): { velas: Candle[]; descartadas: { indice: number; fecha: string }[] } {
+  const malas: number[] = [];
+  for (let i = 0; i < velas.length; i++) {
+    const c = velas[i]!;
+    if (![c.time, c.open, c.high, c.low, c.close, c.volume].every(v => typeof v === 'number' && isFinite(v))) return { velas, descartadas: [] };
+    if (c.high < c.low || c.open > c.high || c.open < c.low || c.close > c.high || c.close < c.low) malas.push(i);
+  }
+  if (malas.length === 0 || malas.length > MAX_VELAS_DEPURABLES) return { velas, descartadas: [] };
+  if (malas.some(i => i >= velas.length - VELAS_RECIENTES_PROTEGIDAS)) return { velas, descartadas: [] };
+  return {
+    velas: velas.filter((_, i) => !malas.includes(i)),
+    descartadas: malas.map(i => ({ indice: i, fecha: fechaDeVela(velas[i]!.time) })),
+  };
+}
+
 /** ATR de Wilder. null hasta que hay `period` rangos verdaderos (índice `period`). */
 export function atrSeries(velas: Candle[], period = 14): (number | null)[] {
   const n = velas.length;

@@ -143,9 +143,19 @@ describe('lo que no se puede validar no se calcula', () => {
     expect(r.estado).toBe('pendiente');
     expect(r.motivos[0]).toContain('velas_diarias_invalidas');
     expect(r.snapshot).toBeNull();
+    // incoherente y RECIENTE (últimas 30 velas): no se depura, pendiente
+    const malas = diarias('2026-10-21', N_DIA);
+    const k = malas.length - 5;
+    malas[k] = { ...malas[k]!, high: malas[k]!.low - 1 };
+    expect(prepararTecnico(e('2026-10-22T14:00:00Z', malas, semanales('2026-10-19', N_SEM))).estado).toBe('pendiente');
+  });
+  it('una vela antigua incoherente del proveedor se omite y se declara; el resto se calcula', () => {
     const malas = diarias('2026-10-21', N_DIA);
     malas[5] = { ...malas[5]!, high: malas[5]!.low - 1 };
-    expect(prepararTecnico(e('2026-10-22T14:00:00Z', malas, semanales('2026-10-19', N_SEM))).estado).toBe('pendiente');
+    const r = prepararTecnico(e('2026-10-22T14:00:00Z', malas, semanales('2026-10-19', N_SEM)));
+    expect(r.estado).not.toBe('pendiente');
+    expect(r.snapshot).not.toBeNull();
+    expect(r.motivos.some(m => m.includes('omitida: precios incoherentes'))).toBe(true);
   });
   it('instante de evaluación sin zona o imposible: pendiente', () => {
     for (const malo of ['2026-10-22T14:00:00', 'hoy', '']) {

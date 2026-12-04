@@ -809,3 +809,9 @@ La recompra de ORCL en PMP salía NO_EVALUABLE por tres causas:
 - Al probar v0.120 la BD rechazó el borrado: `oficina_corridas_historial` es inmutable a propósito (trigger `oficina_corridas_historial_no_update_delete` y sin política de DELETE; `oficina_analisis` sí permite borrar al dueño).
 - `sql/borrar-corridas-ticker-v121.sql` crea `oficina_borrar_corridas_ticker(p_ticker)` (SECURITY DEFINER, solo para `authenticated`): solo borra filas del usuario (`auth.uid()`), NO borra nada si el ticker tiene posición abierta (`oficina_v_posiciones`), apaga el trigger solo dentro de su transacción (si algo falla, todo se revierte) y borra los análisis que esas corridas citan. No toca expedientes ni `oficina_ejecuciones_agentes`.
 - `borrarCorridasDeTicker` ahora llama a esa función (rpc) en vez de borrar tabla por tabla; si la función no existe, el aviso dice qué SQL ejecutar. La ruta `DELETE /api/oficina/corridas` y el botón de la watchlist no cambian.
+
+## v0.122 (SQL) — limpieza de la Oficina al cerrar un trade
+`sql/limpiar-oficina-al-cerrar-v122.sql`: disparador en `trades` (open→closed) que guarda un resumen permanente en `oficina_resumen_trades_cerrados` (trade, corridas compactas, expediente) y luego borra corridas, análisis y expediente del ticker (y con él el Calendario semestral), solo si no queda otra posición abierta. Si el resumen falla, no se borra nada.
+
+## v0.123 — velas antiguas incoherentes del proveedor
+`depurarVelasIncoherentes` (calculos.ts): hasta 3 velas con precios incoherentes y ninguna entre las últimas 30 se omiten y se declaran en `motivos`; si hay más o alguna es reciente, sigue fallando (pendiente). Caso CVS vela 2023-06-05. Aplica a velas diarias y semanales.
