@@ -842,3 +842,6 @@ Webull devuelve para ASML dos filas por año fiscal (EUR y USD, en orden variabl
 
 ## v0.133 — /api/fundamentals consulta a Webull directo (sin llamarse a sí misma)
 La v128 pedía el estado de resultados llamando por HTTP a `/api/webull/income-statement` del mismo servidor; en producción esa dirección interna fallaba (`error_de_red`, caso ASML) y el historial caía siempre a Finnhub (sin acciones en GOOG). Ahora usa `webullGet` + `getWebullAccessToken` directamente (income-statements y cash-flows anuales, una fila por año en USD). El campo `webull` de la respuesta sigue diciendo el motivo si falla (`webull_NNN`, `token_*`, `sin_filas_en_usd`, …).
+
+## v0.134 — preguntas 1 y 2 también en la recompra de PCP/PMP
+`analisis-guardado.ts`: la recompra de PCP y PMP ahora pide (con la caché de 30 días) y muestra las preguntas 1 y 2, informativas como P3/P4 en recompra. PLP sigue sin pedirlas en recompras. Antes salían solo en nueva posición y en posición abierta (venta).

@@ -213,9 +213,10 @@ export async function ejecutarAnalisisGuardado(cliente: ClienteGuardado, deps: D
   // v0.114 (decisión de Jaime, 1-dic): con el trade ya abierto no se pregunta por negocio ni competidores (el negocio lo contesta la pregunta 1): no sale el aviso de «no está en la watchlist».
   if (posicion_existe) watchlist.avisos = watchlist.avisos.filter(a => !/no está en la watchlist/.test(a));
   // v0.100: preguntas 1 (cómo gana dinero) y 2 (ventaja competitiva) de PCP y PMP, respondidas por la IA con el perfil de la empresa. Solo advierte; nunca bloquea.
-  // No se piden en recompras. Si la IA falla queda «sin datos» con un aviso.
+  // Si la IA falla queda «sin datos» con un aviso.
   let preguntas_negocio: (() => Promise<Awaited<ReturnType<typeof responderPreguntasNegocio>>>) | undefined;
-  if ((portafolio === 'PCP' || portafolio === 'PMP' || (portafolio === 'PLP' && posicion_existe)) && !es_recompra) {
+  // v0.134 (Jaime, 4-dic): en la recompra de PCP/PMP también se muestran las preguntas 1 y 2 (informativas; con la caché de 30 días casi no cuestan). PLP no las pide en recompras.
+  if (portafolio === 'PCP' || portafolio === 'PMP' || (portafolio === 'PLP' && posicion_existe && !es_recompra)) {
     const perfilObj = typeof perfil_finnhub === 'object' && perfil_finnhub !== null ? (perfil_finnhub as Record<string, unknown>) : {};
     const ttmObj = (() => { const inc = (resto as Record<string, unknown>)['income_statement']; const t = typeof inc === 'object' && inc !== null ? (inc as Record<string, unknown>)['ttm'] : null; return typeof t === 'object' && t !== null ? (t as Record<string, unknown>) : {}; })();
     const rev = typeof ttmObj['revenue'] === 'number' ? ttmObj['revenue'] : null;
