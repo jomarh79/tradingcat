@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server'
 import { isOwnerRequest } from '@/lib/api-auth'
+import { getWebullAccessToken } from '@/lib/webull-auth'
+import { WebullError, webullConfigurado, webullGet } from '../webull/webull-get'
 import { MONEDA_PRECIO, monedaDeFila, unaFilaPorAnio } from '@/lib/oficina/conexion/moneda-anual'
 
 // GET /api/fundamentals?symbol=AAPL
@@ -239,28 +241,47 @@ async function fetchOwnHistory(symbol: string, apiKey: string): Promise<{ rows: 
 const numero = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 const DIAS_PRESENTACION_ESTIMADA = 60 // Webull no trae la fecha de presentación del 10-K: se estima 60 días tras el cierre (plazo de las grandes empresas)
 
-// motivo: por qué no hay datos (se devuelve en `webull` para poder diagnosticar sin abrir los logs del servidor)
-async function webullJson(origin: string, authorization: string, path: string): Promise<{ json: any | null; motivo: string }> {
+// Llamada DIRECTA a Webull (misma firma que las rutas /api/webull/*). Antes esta ruta se llamaba a sí misma por HTTP y en el servidor esa dirección interna no responde
+// (motivo `error_de_red` en ASML), así que el historial caía siempre a Finnhub. motivo: por qué no hay datos (se devuelve en `webull` para diagnosticar).
+const aNumero = (v: unknown): number | null => {
+  if (v == null || v === '') return null
+  const n = typeof v === 'number' ? v : parseFloat(String(v))
+  return Number.isFinite(n) ? n : null
+}
+
+async function webullFilas(path: string, symbol: string, tipo: 'ANNUAL', token: string): Promise<{ filas: any[] | null; motivo: string }> {
   try {
-    const res = await fetch(`${origin}${path}`, { headers: { Accept: 'application/json', Authorization: authorization }, cache: 'no-store', signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
-    if (!res.ok) return { json: null, motivo: `http_${res.status}` }
-    const j = await res.json()
-    return j?.success === true ? { json: j, motivo: 'ok' } : { json: null, motivo: 'sin_datos' }
-  } catch {
-    return { json: null, motivo: 'error_de_red' }
+    const data = await webullGet(path, { symbol, category: 'US_STOCK', type: tipo, count: '10' }, token)
+    return Array.isArray(data) && data.length > 0 ? { filas: data, motivo: 'ok' } : { filas: null, motivo: 'sin_datos' }
+  } catch (e) {
+    return { filas: null, motivo: e instanceof WebullError ? `webull_${e.status}` : 'error_de_red' }
   }
 }
 
 /** Últimos 5 años fiscales de Webull; null si Webull no trae estado de resultados. El capital contable y los dividendos se completan con las filas de Finnhub del mismo año. */
-async function fetchWebullHistory(origin: string, authorization: string, symbol: string, finnhubRows: any[]): Promise<{ rows: any[] | null; motivo: string }> {
-  const q = `?symbol=${encodeURIComponent(symbol)}`
+async function fetchWebullHistory(symbol: string, finnhubRows: any[]): Promise<{ rows: any[] | null; motivo: string }> {
+  if (!webullConfigurado()) return { rows: null, motivo: 'webull_sin_configurar' }
+  let token: string
+  try {
+    const auth = await getWebullAccessToken()
+    if (auth.status !== 'NORMAL') return { rows: null, motivo: `token_${auth.status}` }
+    token = auth.token
+  } catch {
+    return { rows: null, motivo: 'token_error' }
+  }
   const [ri, rf] = await Promise.all([
-    webullJson(origin, authorization, `/api/webull/income-statement${q}`),
-    webullJson(origin, authorization, `/api/webull/cash-flow${q}`),
+    webullFilas('/market-data/fundamentals/income-statements/get', symbol, 'ANNUAL', token),
+    webullFilas('/market-data/fundamentals/cash-flows/get', symbol, 'ANNUAL', token),
   ])
-  const ingresos = ri.json
-  const flujo = rf.json
-  const anual: any[] = Array.isArray(ingresos?.annual) ? ingresos.annual : []
+  // Mismas columnas que entrega /api/webull/income-statement (crudas de Webull: texto → número)
+  const anual: any[] = (ri.filas ?? []).map((e) => ({
+    fiscalYear: e.fiscal_year,
+    endDate: e.end_date,
+    currency: e.currency,
+    revenue: aNumero(e.revenue ?? e.total_revenue),
+    dilutedAvgShares: aNumero(e.diluted_avg_shares),
+    dilutedEps: aNumero(e.diluted_eps_incl_extra ?? e.diluted_eps_excl_extra),
+  }))
   // Una fila por año fiscal y en USD (Webull manda ASML en EUR y en USD): el precio es en dólares, mezclar monedas daría ratios falsos.
   const filas = unaFilaPorAnio(
     anual.filter((e) => numero(e?.fiscalYear) !== null && typeof e?.endDate === 'string' && (numero(e?.revenue) !== null || numero(e?.dilutedEps) !== null)),
@@ -268,8 +289,12 @@ async function fetchWebullHistory(origin: string, authorization: string, symbol:
     .filter((e) => monedaDeFila(e) === MONEDA_PRECIO)
     .sort((a, b) => b.fiscalYear - a.fiscalYear)
     .slice(0, 5)
-  if (filas.length === 0) return { rows: null, motivo: ri.json === null ? `estado_de_resultados_${ri.motivo}` : 'sin_filas_en_usd' }
-  const cfAnual: any[] = unaFilaPorAnio(Array.isArray(flujo?.annual) ? flujo.annual : [])
+  if (filas.length === 0) return { rows: null, motivo: ri.filas === null ? `estado_de_resultados_${ri.motivo}` : 'sin_filas_en_usd' }
+  const cfAnual: any[] = unaFilaPorAnio(
+    (rf.filas ?? []).filter((r) => Number(r.fiscal_period) === 0).map((r) => ({
+      fiscalYear: r.fiscal_year, currency: r.currency, cfo: aNumero(r.cfo), dna: aNumero(r.dna), capex: aNumero(r.capex),
+    })),
+  )
   const rows = filas.map((e) => {
     const f = finnhubRows.find((r) => r.year === e.fiscalYear)
     const cf = cfAnual.find((c) => c?.fiscalYear === e.fiscalYear)
@@ -373,7 +398,7 @@ export async function GET(request: Request) {
       let webullFallo = false
       let webull = conWebull ? 'ok' : 'sin_sesion_del_dueno'
       if (conWebull && authorization) {
-        const w = await fetchWebullHistory(new URL(request.url).origin, authorization, symbol, history.rows)
+        const w = await fetchWebullHistory(symbol, history.rows)
         if (w.rows !== null) ownHistory = w.rows
         else { webullFallo = true; webull = w.motivo }
       }

@@ -839,3 +839,6 @@ Nuevo botón (icono balanza) en la columna Acciones: calcula al momento la misma
 
 ## v0.131 — mismo año fiscal en dos monedas (Webull, ASML)
 Webull devuelve para ASML dos filas por año fiscal (EUR y USD, en orden variable). `lib/oficina/conexion/moneda-anual.ts` (`unaFilaPorAnio`: una por año, la de USD) se usa en: `/fundamentals` (tabla: ya no duplica años ni mezcla en el crecimiento), `/api/fundamentals` (historial de ratios: solo filas en USD; sin USD no se dibuja), `/api/webull/cash-flow` (en origen) y el sobre del Fundamental de la Oficina (`itemsDesdeIncomeStatement`: usa USD y avisa). La ruta `/api/webull/income-statement` no estaba en mi copia: no se tocó; los consumidores ya filtran.
+
+## v0.133 — /api/fundamentals consulta a Webull directo (sin llamarse a sí misma)
+La v128 pedía el estado de resultados llamando por HTTP a `/api/webull/income-statement` del mismo servidor; en producción esa dirección interna fallaba (`error_de_red`, caso ASML) y el historial caía siempre a Finnhub (sin acciones en GOOG). Ahora usa `webullGet` + `getWebullAccessToken` directamente (income-statements y cash-flows anuales, una fila por año en USD). El campo `webull` de la respuesta sigue diciendo el motivo si falla (`webull_NNN`, `token_*`, `sin_filas_en_usd`, …).
