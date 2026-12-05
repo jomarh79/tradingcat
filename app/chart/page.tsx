@@ -148,6 +148,7 @@ interface Fundamentals extends RatioSet {
   peerCount: number
   companyName: string | null
   ownHistory: OwnHistoryEntry[]
+  webull?: string
 }
 
 interface ChartData { candles: any[]; mas: Record<string, any[]> }
@@ -257,8 +258,11 @@ const MOTIVO_NEGATIVO: Record<RatioKind, string> = {
   pcf: 'Flujo de caja operativo negativo: el P/CF no existe cuando el flujo es negativo',
   pb: 'Capital contable negativo: el P/B no existe cuando el capital contable es negativo',
 }
-function razonSinRatio(kind: RatioKind, ownHistory: OwnHistoryEntry[] | undefined): string {
-  if (!ownHistory || ownHistory.length === 0) return 'Sin reporte anual en el proveedor (ETF, empresa extranjera o sin 10-K)'
+function razonSinRatio(kind: RatioKind, ownHistory: OwnHistoryEntry[] | undefined, webull?: string): string {
+  if (!ownHistory || ownHistory.length === 0) {
+    const w = webull && webull !== 'ok' ? ` · Webull: ${webull}` : ''
+    return `Sin reporte anual en el proveedor (ETF, empresa extranjera o sin 10-K)${w}`
+  }
   const campo = CAMPO_DEL_RATIO[kind]
   const vals = ownHistory.map(h => h[campo] as number | null | undefined)
   const conDato = vals.filter((v): v is number => typeof v === 'number')
@@ -1230,10 +1234,10 @@ useEffect(() => {
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
-              <RatioMiniChart title="Price / Earnings" color="#facc15" data={dailyRatioSeries.pe} vacio={razonSinRatio('pe', fundamentals.ownHistory)} />
-              <RatioMiniChart title="Price / Sales" color="#22d3ee" data={dailyRatioSeries.ps} vacio={razonSinRatio('ps', fundamentals.ownHistory)} />
-              <RatioMiniChart title="Price / Cash Flow" color="#a78bfa" data={dailyRatioSeries.pcf} vacio={razonSinRatio('pcf', fundamentals.ownHistory)} />
-              <RatioMiniChart title="Price / Book" color="#f97316" data={dailyRatioSeries.pb} vacio={razonSinRatio('pb', fundamentals.ownHistory)} />
+              <RatioMiniChart title="Price / Earnings" color="#facc15" data={dailyRatioSeries.pe} vacio={razonSinRatio('pe', fundamentals.ownHistory, fundamentals.webull)} />
+              <RatioMiniChart title="Price / Sales" color="#22d3ee" data={dailyRatioSeries.ps} vacio={razonSinRatio('ps', fundamentals.ownHistory, fundamentals.webull)} />
+              <RatioMiniChart title="Price / Cash Flow" color="#a78bfa" data={dailyRatioSeries.pcf} vacio={razonSinRatio('pcf', fundamentals.ownHistory, fundamentals.webull)} />
+              <RatioMiniChart title="Price / Book" color="#f97316" data={dailyRatioSeries.pb} vacio={razonSinRatio('pb', fundamentals.ownHistory, fundamentals.webull)} />
             </div>
 
             <div style={{ fontSize: 9, color: '#444', marginTop: 8 }}>

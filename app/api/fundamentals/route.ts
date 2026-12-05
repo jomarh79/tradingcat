@@ -239,24 +239,27 @@ async function fetchOwnHistory(symbol: string, apiKey: string): Promise<{ rows: 
 const numero = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 const DIAS_PRESENTACION_ESTIMADA = 60 // Webull no trae la fecha de presentación del 10-K: se estima 60 días tras el cierre (plazo de las grandes empresas)
 
-async function webullJson(origin: string, authorization: string, path: string): Promise<any | null> {
+// motivo: por qué no hay datos (se devuelve en `webull` para poder diagnosticar sin abrir los logs del servidor)
+async function webullJson(origin: string, authorization: string, path: string): Promise<{ json: any | null; motivo: string }> {
   try {
     const res = await fetch(`${origin}${path}`, { headers: { Accept: 'application/json', Authorization: authorization }, cache: 'no-store', signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
-    if (!res.ok) return null
+    if (!res.ok) return { json: null, motivo: `http_${res.status}` }
     const j = await res.json()
-    return j?.success === true ? j : null
+    return j?.success === true ? { json: j, motivo: 'ok' } : { json: null, motivo: 'sin_datos' }
   } catch {
-    return null
+    return { json: null, motivo: 'error_de_red' }
   }
 }
 
 /** Últimos 5 años fiscales de Webull; null si Webull no trae estado de resultados. El capital contable y los dividendos se completan con las filas de Finnhub del mismo año. */
-async function fetchWebullHistory(origin: string, authorization: string, symbol: string, finnhubRows: any[]): Promise<any[] | null> {
+async function fetchWebullHistory(origin: string, authorization: string, symbol: string, finnhubRows: any[]): Promise<{ rows: any[] | null; motivo: string }> {
   const q = `?symbol=${encodeURIComponent(symbol)}`
-  const [ingresos, flujo] = await Promise.all([
+  const [ri, rf] = await Promise.all([
     webullJson(origin, authorization, `/api/webull/income-statement${q}`),
     webullJson(origin, authorization, `/api/webull/cash-flow${q}`),
   ])
+  const ingresos = ri.json
+  const flujo = rf.json
   const anual: any[] = Array.isArray(ingresos?.annual) ? ingresos.annual : []
   // Una fila por año fiscal y en USD (Webull manda ASML en EUR y en USD): el precio es en dólares, mezclar monedas daría ratios falsos.
   const filas = unaFilaPorAnio(
@@ -265,9 +268,9 @@ async function fetchWebullHistory(origin: string, authorization: string, symbol:
     .filter((e) => monedaDeFila(e) === MONEDA_PRECIO)
     .sort((a, b) => b.fiscalYear - a.fiscalYear)
     .slice(0, 5)
-  if (filas.length === 0) return null
+  if (filas.length === 0) return { rows: null, motivo: ri.json === null ? `estado_de_resultados_${ri.motivo}` : 'sin_filas_en_usd' }
   const cfAnual: any[] = unaFilaPorAnio(Array.isArray(flujo?.annual) ? flujo.annual : [])
-  return filas.map((e) => {
+  const rows = filas.map((e) => {
     const f = finnhubRows.find((r) => r.year === e.fiscalYear)
     const cf = cfAnual.find((c) => c?.fiscalYear === e.fiscalYear)
     const fin = new Date(String(e.endDate).slice(0, 10) + 'T00:00:00Z')
@@ -286,6 +289,7 @@ async function fetchWebullHistory(origin: string, authorization: string, symbol:
       capitalExpenditures: numero(cf?.capex) !== null ? Math.abs(cf.capex) : f?.capitalExpenditures ?? null,
     }
   })
+  return { rows, motivo: 'ok' }
 }
 
 /* ─────────────────────────────────────────────────────────────
@@ -367,10 +371,11 @@ export async function GET(request: Request) {
       const [sector, history] = await Promise.all([fetchSectorAvg(symbol, apiKey), fetchOwnHistory(symbol, apiKey)])
       let ownHistory = history.rows
       let webullFallo = false
+      let webull = conWebull ? 'ok' : 'sin_sesion_del_dueno'
       if (conWebull && authorization) {
         const w = await fetchWebullHistory(new URL(request.url).origin, authorization, symbol, history.rows)
-        if (w !== null) ownHistory = w
-        else webullFallo = true
+        if (w.rows !== null) ownHistory = w.rows
+        else { webullFallo = true; webull = w.motivo }
       }
 
       return {
@@ -382,6 +387,7 @@ export async function GET(request: Request) {
             sectorAvg: sector.sectorAvg,
             peerCount: sector.peerCount,
             ownHistory,
+            webull, // 'ok' | 'sin_sesion_del_dueno' | motivo del fallo de Webull (diagnóstico)
           },
         },
         ttl: sector.ok && history.ok && !webullFallo ? TTL_OK_MS : TTL_PARTIAL_MS,
