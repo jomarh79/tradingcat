@@ -68,7 +68,7 @@ interface Detalle {
     exigida: { decision: string; porcentaje: number | null; detalle: string } | null
   } | null
   comparacion_pares?: { principal: string; tickers: string[]; paises?: Record<string, { codigo: string | null; nombre: string | null; nivel: string | null; motivo: string | null }>; metricas: { id: string; etiqueta: string; unidad: string; mejor: string; valores: Record<string, number | null>; fuentes?: Record<string, string | null>; mejor_ticker: string | null; en_ranking?: boolean }[]; puntajes: { ticker: string; puntaje: number | null; metricas_con_dato: number }[]; sugerencia: { ticker: string; metricas_mejores: number; metricas_comparables: number; texto: string } | null; avisos: string[] } | null
-  recompra?: { portafolio: 'PMP' | 'PLP'; monto: string | null; disparada: boolean; por_stop: boolean; por_senal: boolean; precio_actual: string | null; stop: string | null; senales_cumplidas: string[]; faltantes: string[] } | null
+  recompra?: { portafolio: 'PMP' | 'PLP'; monto: string | null; disparada: boolean; por_stop: boolean; por_senal: boolean; precio_actual: string | null; stop: string | null; senales_cumplidas: string[]; faltantes: string[]; condicion?: { permitida: boolean | null; en_perdida: boolean | null; venta_parcial_con_ganancia: boolean | null; detalle: string } | null } | null
   entrada_pcp?: { confirmada: boolean; senales_minimas: number | null; fuerza: string | null; no_evaluables: string[]; cumplidas: { id: string; detalle: string }[] } | null
   preguntas_negocio?: { como_gana_dinero: { estado: string | null; frases: string[]; texto: string | null }; ventaja_competitiva: { estado: string | null; existe: string | null; cual: string | null; texto: string | null }; modelo: string | null; avisos: string[] } | null
   calidad_empresa?: { tamano: string | null; capitalizacion_millones: number | null; historial_anios: number | null; tamano_regla: { estado: string | null; texto: string | null }; historial_regla: { estado: string | null; texto: string | null }; fcf_consistente: { estado: string | null; texto: string | null; anios: { fy: string; valor: number }[]; positivos: number | null; ttm: number | null; metrica?: 'fcf' | 'utilidad_neta' }; autofinanciado: { estado: string | null; texto: string | null }; fuente_flujo?: string | null; avisos: string[] } | null
@@ -463,6 +463,21 @@ export default function OficinaPage() {
             <div style={{ fontSize: 11, color: '#777', marginTop: 4 }}>
               Dispara el stop O una señal (RSI, Koncorde, banda inferior de Mogalef, nivel pasado, rebote en SMA 100/200{d.recompra.portafolio === 'PLP' ? ', EMA8 sobre EMA21' : ''}). {d.recompra.portafolio === 'PMP' ? 'Tope: 10% del portafolio por activo (sobre costo invertido). ' : 'Sin tope de monto ni de número de recompras. '}Es solo un aviso: la Oficina no compra sola; el ▶ evalúa la recompra.
             </div>
+            {d.recompra.condicion && (() => {
+              const c = d.recompra.condicion
+              const color = c.permitida === true ? C.success : c.permitida === false ? C.danger : C.warning
+              const frase = c.permitida === true
+                ? (c.en_perdida ? 'SÍ se puede recomprar: el trade va perdiendo, y comprar más baja tu precio promedio.' : 'SÍ se puede recomprar: aunque el trade va ganando, ya vendiste una parte con ganancia antes.')
+                : c.permitida === false
+                  ? 'NO se recompra: el trade va ganando y todavía no has vendido nada con ganancia.'
+                  : 'No se pudo revisar esta regla porque faltan datos del trade.'
+              return (
+                <div style={{ fontSize: 12, marginTop: 6, color, fontWeight: 700 }}>
+                  Regla de recompra (PMP): {frase}
+                  <div style={{ fontSize: 11, color: '#777', fontWeight: 400, marginTop: 2 }}>Detalle: {c.detalle}</div>
+                </div>
+              )
+            })()}
             {d.recompra.faltantes.map((x, i) => <div key={i} style={{ fontSize: 11, color: C.warning, marginTop: 3 }}>• {x}</div>)}
           </Seccion>
         )}
