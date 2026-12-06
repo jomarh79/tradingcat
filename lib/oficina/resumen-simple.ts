@@ -11,6 +11,8 @@ export interface EntradaResumenSimple {
   per?: { actual: number | null; promedio: number | null; relacion: string | null } | null;
   ganancia_anualizada_pct?: number | null;
   minimo_anualizado_pct?: number;
+  /** Si hay modelo de valuación pero no se pudo calcular la ganancia anualizada: el motivo que dio el código. */
+  proyeccion_motivo?: string | null;
   faltantes?: string[];
   motivos?: string[];
 }
@@ -62,6 +64,8 @@ export function resumenSimple(e: EntradaResumenSimple): { lineas: LineaResumen[]
   if (g != null) {
     L.push({ titulo: 'Proyección', texto: `con las cuentas de la Oficina, en 3 años ${g < 0 ? `perderías un ${n1(Math.abs(g))}% al año` : `ganarías un ${n1(g)}% al año`}, y tu mínimo para comprar es ganar ${minimo}%${g >= minimo ? ': sí lo cumple.' : '.'}` });
   }
+
+  if (g == null && e.proyeccion_motivo) L.push({ titulo: 'Proyección', texto: `no se pudo calcular (${e.proyeccion_motivo}).` });
 
   let resultado: string | null = null;
   if (e.decision) {

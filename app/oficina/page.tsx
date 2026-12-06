@@ -301,6 +301,7 @@ export default function OficinaPage() {
             recompra: d.recompra ? { disparada: d.recompra.disparada, senales: d.recompra.senales_cumplidas, condicion: d.recompra.condicion ?? null } : null,
             per: d.valuacion?.per ? { actual: d.valuacion.per.per_actual, promedio: d.valuacion.per.per_promedio, relacion: d.valuacion.per.relacion } : null,
             ganancia_anualizada_pct: d.valuacion?.ganancia_anualizada_pct ?? null,
+            proyeccion_motivo: d.valuacion && d.valuacion.ganancia_anualizada_pct === null ? (d.valuacion.motivo ?? 'faltan datos') : null,
             faltantes: [...d.datos_faltantes, ...d.datos_vencidos.map(x => `vencido: ${x}`)],
             motivos: d.motivos.map(m => `${m.codigo}: ${m.detalle}`),
           })

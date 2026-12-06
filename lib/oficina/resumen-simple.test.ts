@@ -32,3 +32,10 @@ describe('resumenSimple NO_EVALUABLE', () => {
     expect(r.lineas.find(l => l.titulo === 'Por qué no se pudo evaluar')?.texto).toContain('condicion_recompra');
   });
 });
+
+describe('resumenSimple proyección no calculable', () => {
+  it('dice por qué', () => {
+    const r = resumenSimple({ decision: 'ESPERAR', tipo_evaluacion: 'nueva_posicion', ganancia_anualizada_pct: null, proyeccion_motivo: 'sin EPS proyectado' });
+    expect(r.lineas.find(l => l.titulo === 'Proyección')?.texto).toContain('sin EPS proyectado');
+  });
+});
