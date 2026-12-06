@@ -11,6 +11,8 @@ export interface EntradaResumenSimple {
   per?: { actual: number | null; promedio: number | null; relacion: string | null } | null;
   ganancia_anualizada_pct?: number | null;
   minimo_anualizado_pct?: number;
+  faltantes?: string[];
+  motivos?: string[];
 }
 
 export interface LineaResumen { titulo: string; texto: string }
@@ -71,9 +73,14 @@ export function resumenSimple(e: EntradaResumenSimple): { lineas: LineaResumen[]
       : e.decision === 'RECOMPRAR' || e.decision === 'COMPRAR' ? 'Se cumplen las condiciones; tú autorizas la operación.'
       : e.decision === 'NO_RECOMPRAR' ? 'Una regla de recompra no se cumple.'
       : e.decision === 'NO_COMPRAR' || e.decision === 'BLOQUEADO' ? 'Una regla obligatoria lo impide.'
+      : e.decision === 'NO_EVALUABLE' ? 'Falta un dato para decidir; la Oficina no adivina.'
       : '';
     resultado = `${e.decision}${motivo ? '. ' + motivo : '.'}`;
     L.push({ titulo: 'Resultado', texto: resultado });
+    if (e.decision === 'NO_EVALUABLE') {
+      const por = [...(e.faltantes ?? []).slice(0, 3), ...(e.motivos ?? []).slice(0, 2)];
+      L.push({ titulo: 'Por qué no se pudo evaluar', texto: por.length > 0 ? por.join(' · ') : 'la corrida no guardó el motivo; vuelve a correr el ▶ y, si se repite, revisa el detalle técnico.' });
+    }
   }
 
   const c = e.recompra?.condicion;

@@ -165,6 +165,7 @@ export default function OficinaPage() {
   const [abierta, setAbierta] = useState<Corrida | null>(null)
   const [detalle, setDetalle] = useState<Detalle | null>(null)
   const [cargandoDetalle, setCargandoDetalle] = useState(false)
+  const [verTecnico, setVerTecnico] = useState(false)   // v138: detalle técnico oculto por defecto; el resumen en palabras simples lo cubre
   const [errorDetalle, setErrorDetalle] = useState('')
 
   const alive = useRef(true)
@@ -300,6 +301,8 @@ export default function OficinaPage() {
             recompra: d.recompra ? { disparada: d.recompra.disparada, senales: d.recompra.senales_cumplidas, condicion: d.recompra.condicion ?? null } : null,
             per: d.valuacion?.per ? { actual: d.valuacion.per.per_actual, promedio: d.valuacion.per.per_promedio, relacion: d.valuacion.per.relacion } : null,
             ganancia_anualizada_pct: d.valuacion?.ganancia_anualizada_pct ?? null,
+            faltantes: [...d.datos_faltantes, ...d.datos_vencidos.map(x => `vencido: ${x}`)],
+            motivos: d.motivos.map(m => `${m.codigo}: ${m.detalle}`),
           })
           if (r.lineas.length === 0) return null
           return (
@@ -312,6 +315,12 @@ export default function OficinaPage() {
             </Seccion>
           )
         })()}
+
+        <div style={{ margin: '4px 0 10px' }}>
+          <button onClick={() => setVerTecnico(v => !v)} style={{ background: 'transparent', border: `1px solid ${C.border}`, color: '#999', borderRadius: 6, padding: '4px 10px', fontSize: 11, cursor: 'pointer' }}>
+            {verTecnico ? 'Ocultar detalle técnico' : 'Ver detalle técnico (salud financiera, dividendo, recompra, valuación, ficha, datos faltantes)'}
+          </button>
+        </div>
 
         <Seccion titulo="Motivos">
           {d.motivos.length === 0
@@ -392,7 +401,7 @@ export default function OficinaPage() {
           </Seccion>
         )}
 
-        {d.salud_financiera && (
+        {verTecnico && d.salud_financiera && (
           <Seccion titulo={d.corrida.portafolio_codigo === 'PMP' ? 'Salud financiera (obligatoria, PMP)' : 'Salud financiera (informativa, PCP)'}>
             <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 4, color: d.salud_financiera.resumen === 'solida' || d.salud_financiera.resumen === 'aceptable' ? C.success : d.salud_financiera.resumen === 'debil' ? C.danger : C.warning }}>
               {d.salud_financiera.resumen === 'solida' ? (d.salud_financiera.financiera ? 'Genera ganancias (financiera: el flujo de caja no cuenta)' : 'Genera ganancias y flujo de caja libre') : d.salud_financiera.resumen === 'debil' ? 'No genera ganancias ni flujo de caja libre' : d.salud_financiera.resumen === 'aceptable' ? (d.salud_financiera.flujo_caja.estado === 'sin_datos' && !d.salud_financiera.financiera ? 'Genera ganancias; flujo de caja libre sin datos del proveedor (no bloquea)' : 'Genera ganancias y flujo de caja libre (TTM y último año no coinciden en alguna medida)') : d.salud_financiera.resumen === 'mixta' ? 'Una medida negativa' : d.salud_financiera.resumen === 'incompleta' ? 'Datos incompletos' : 'Sin datos'}
@@ -408,7 +417,7 @@ export default function OficinaPage() {
           </Seccion>
         )}
 
-        {d.dividendo_pmp && (
+        {verTecnico && d.dividendo_pmp && (
           <Seccion titulo="Dividendo vs precio (obligatorio, PMP)">
             <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 4, color: d.dividendo_pmp.estado === 'paga_verde' ? C.success : d.dividendo_pmp.estado === 'paga_rojo' || d.dividendo_pmp.estado === 'no_paga' ? C.danger : C.warning }}>
               {d.dividendo_pmp.estado === 'paga_verde' ? 'Lado verde: barata, se puede comprar' : d.dividendo_pmp.estado === 'paga_rojo' ? 'Lado rojo: cara, no se compra' : d.dividendo_pmp.estado === 'no_paga' ? 'No paga dividendos: se sugiere pasarla a PCP' : 'Sin datos'}
@@ -477,7 +486,7 @@ export default function OficinaPage() {
           </Seccion>
         )}
 
-        {d.recompra && (
+        {verTecnico && d.recompra && (
           <Seccion titulo={`Recompra (${d.recompra.portafolio} · ${d.recompra.monto ?? '—'} USD)`}>
             <div style={{ fontSize: 12, color: d.recompra.disparada ? C.warning : '#ccc', fontWeight: d.recompra.disparada ? 700 : 400 }}>
               {d.recompra.disparada
@@ -506,7 +515,7 @@ export default function OficinaPage() {
           </Seccion>
         )}
 
-        {d.valuacion && (
+        {verTecnico && d.valuacion && (
           <Seccion titulo="Valuación por código (modelo de /position)">
             {d.valuacion.per && (
               <div style={{ fontSize: 12, marginBottom: 6, fontWeight: 700, color: d.valuacion.per.relacion === 'por_debajo' ? C.success : d.valuacion.per.relacion === 'por_encima' ? C.danger : C.warning }}>
@@ -528,7 +537,7 @@ export default function OficinaPage() {
           </Seccion>
         )}
 
-        {d.ficha_propuesta && (
+        {verTecnico && d.ficha_propuesta && (
           <Seccion titulo="Ficha PMP-09 propuesta (borrador, sin aprobar)">
             {d.ficha_propuesta.propuesta.map(p => (
               <div key={p.apartado} style={{ marginBottom: 8 }}>
@@ -541,7 +550,7 @@ export default function OficinaPage() {
           </Seccion>
         )}
 
-        <Seccion titulo="Datos faltantes">
+        {verTecnico && <Seccion titulo="Datos faltantes">
           {d.datos_faltantes.length === 0 && d.datos_vencidos.length === 0
             ? <Vacio texto="Ninguno." />
             : (
@@ -550,7 +559,7 @@ export default function OficinaPage() {
                 {d.datos_vencidos.map((x, i) => <div key={`v${i}`} style={{ fontSize: 12, color: C.warning, marginBottom: 3 }}>• vencido: {x}</div>)}
               </>
             )}
-        </Seccion>
+        </Seccion>}
 
         {d.avisos.length > 0 && (
           <Seccion titulo="Avisos">

@@ -25,3 +25,10 @@ describe('resumenSimple', () => {
     expect(r.lineas.some(l => l.texto.includes('no se recompra'))).toBe(true);
   });
 });
+
+describe('resumenSimple NO_EVALUABLE', () => {
+  it('explica por qué', () => {
+    const r = resumenSimple({ decision: 'NO_EVALUABLE', tipo_evaluacion: 'recompra', faltantes: ['condicion_recompra'], motivos: [] });
+    expect(r.lineas.find(l => l.titulo === 'Por qué no se pudo evaluar')?.texto).toContain('condicion_recompra');
+  });
+});
