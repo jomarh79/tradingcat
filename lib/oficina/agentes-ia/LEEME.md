@@ -845,3 +845,6 @@ La v128 pedía el estado de resultados llamando por HTTP a `/api/webull/income-s
 
 ## v0.134 — preguntas 1 y 2 también en la recompra de PCP/PMP
 `analisis-guardado.ts`: la recompra de PCP y PMP ahora pide (con la caché de 30 días) y muestra las preguntas 1 y 2, informativas como P3/P4 en recompra. PLP sigue sin pedirlas en recompras. Antes salían solo en nueva posición y en posición abierta (venta).
+
+## v0.135 — recompra de PMP: solo en pérdida o con ventas parciales con ganancia
+Decisión de Jaime (4-dic): en PMP se recompra si el trade va en pérdida (cierre < costo promedio de lo que queda = `total_invested / quantity`) o, aun con ganancia, si ya hubo ventas parciales con ganancia (`trades.realized_pnl > 0`, caso NVDA). Sin ninguna de las dos: NO_RECOMPRAR (`recompra_sin_perdida_ni_venta`). Dato no legible: NO_EVALUABLE salvo que la otra condición ya la permita. La Valuación CARA sigue bloqueando. Código: `condicionRecompraPMP` (motor/recompra-pmp.ts), `calcularCondicionRecompraPmp` (conexion/condicion-recompra-pmp.ts), nivel 1b en `decidirEntrada`, lectura en `analisis-guardado.ts`. Solo PMP; el aviso «Toca recompra» de la página sigue siendo informativo.

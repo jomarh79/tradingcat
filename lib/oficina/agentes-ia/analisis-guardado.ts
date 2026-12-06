@@ -26,6 +26,7 @@ import { evaluarCalidadEmpresa } from '../conexion/calidad-empresa';
 import { avisoRiesgoPais, paisEfectivo, riesgoDePais } from '../conexion/riesgo-pais';
 import { obtenerComparacionPares } from '../conexion/comparacion-pares';
 import type { ComparacionPares } from '../conexion/comparacion-pares';
+import { calcularCondicionRecompraPmp } from '../conexion/condicion-recompra-pmp';
 import { calcularLimitePosicionPmp } from '../conexion/limite-posicion-pmp';
 import { obtenerVelas } from './datos-velas';
 import { reunirDatosFicha } from './datos-ficha';
@@ -271,6 +272,17 @@ export async function ejecutarAnalisisGuardado(cliente: ClienteGuardado, deps: D
       : { ok: false, error: 'falta el trade o el monto de la recompra' };
     if (!limite_posicion.ok) avisos_capital.push(`tope 10% por activo: ${limite_posicion.error}`);
   }
+  // v0.135: recompra de PMP solo si el trade va en pérdida o ya hubo ventas parciales con ganancia (costo promedio de lo que queda vs cierre; ganancia realizada del trade).
+  let condicion_recompra: Awaited<ReturnType<typeof calcularCondicionRecompraPmp>> | undefined;
+  if (portafolio === 'PMP' && es_recompra) {
+    const tid = pos.filas[0]?.['trade_id'];
+    const cerr = velas.ok ? velasDiariasCerradas(velas.velas.diarias, ahora) : [];
+    const ult = cerr[cerr.length - 1];
+    condicion_recompra = typeof tid === 'string' && tid !== ''
+      ? await calcularCondicionRecompraPmp((t, c, f) => leerFilas(cliente, t, c, f), { trade_id: tid, cierre: ult === undefined ? null : String(ult.close) })
+      : { ok: false, error: 'falta el trade de la recompra' };
+    if (!condicion_recompra.ok) avisos_capital.push(`condición de recompra: ${condicion_recompra.error}`);
+  }
   const par = await leerFilas(cliente, TABLA_PARAMETROS, COLUMNAS_PARAMETROS, []);
   if ('error' in par) return falla('parametros', [par.error]);
 
@@ -370,6 +382,7 @@ export async function ejecutarAnalisisGuardado(cliente: ClienteGuardado, deps: D
     ...(comparacion !== null ? { comparacion_pares: comparacion } : {}),
     ...(riesgo_pais !== null && riesgo_pais.codigo !== null ? { riesgo_pais } : {}),
     ...(limite_posicion !== undefined && limite_posicion.ok ? { limite_posicion: limite_posicion.limite } : {}),
+    ...(condicion_recompra !== undefined && condicion_recompra.ok ? { condicion_recompra: condicion_recompra.condicion } : {}),
     motor: riesgo.efectivo_disponible !== null && riesgo.monto_requerido !== null
       ? { capital: { efectivo_disponible: riesgo.efectivo_disponible, monto_requerido: riesgo.monto_requerido, veredicto_riesgo: riesgo.veredicto } }
       : {},

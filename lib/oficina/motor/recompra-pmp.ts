@@ -65,3 +65,38 @@ export function evaluarRecompraPMP(e: EntradaRecompraPMP): ResultadoRecompraPMP 
   const por_senal = e.senal_confirmada === true;
   return { monto: e.monto ?? MONTO_RECOMPRA_PMP, por_stop, por_senal, disparada: por_stop || por_senal, precio_actual: e.precio_actual, stop: e.stop ?? null, senales_cumplidas: [...e.senales_cumplidas], faltantes };
 }
+
+/** v0.135 (decisión de Jaime, 4-dic): una recompra de PMP solo se permite si el trade va en PÉRDIDA (el cierre está bajo el costo promedio de lo que queda, con las recompras)
+ *  o si, aun con ganancia, ya hubo ventas parciales con ganancia (ganancia realizada del trade > 0, como en NVDA). Sin ventas parciales con ganancia y sin pérdida no se recompra.
+ *  `null` = no se pudo medir (nunca se supone); la Valuación y demás reglas siguen aplicando aparte. */
+export interface CondicionRecompraPMP {
+  en_perdida: boolean | null;
+  venta_parcial_con_ganancia: boolean | null;
+  /** true = se permite recomprar; false = no; null = no evaluable. */
+  permitida: boolean | null;
+  detalle: string;
+}
+
+export function condicionRecompraPMP(e: { cantidad: string | null; invertido: string | null; cierre: string | null; ganancia_realizada: string | null }): CondicionRecompraPMP {
+  let en_perdida: boolean | null = null;
+  let valorTxt = '';
+  if (e.cantidad !== null && e.invertido !== null && e.cierre !== null) {
+    const cant = dec(e.cantidad), inv = dec(e.invertido), cierre = dec(e.cierre);
+    if (cant > BigInt(0) && inv > BigInt(0) && cierre > BigInt(0)) {
+      const valor = (cant * cierre) / FACTOR;
+      en_perdida = valor < inv;
+      valorTxt = `valor actual ${texto(valor)} USD frente a lo invertido ${texto(inv)} USD`;
+    }
+  }
+  const realizada = e.ganancia_realizada === null ? null : dec(e.ganancia_realizada);
+  const venta_parcial_con_ganancia = realizada === null ? null : realizada > BigInt(0);
+  let permitida: boolean | null;
+  if (en_perdida === true || venta_parcial_con_ganancia === true) permitida = true;
+  else if (en_perdida === false && venta_parcial_con_ganancia === false) permitida = false;
+  else permitida = null;
+  const partes = [
+    en_perdida === null ? 'no se pudo medir si el trade va en pérdida' : en_perdida ? `el trade va en pérdida (${valorTxt})` : `el trade no va en pérdida (${valorTxt})`,
+    venta_parcial_con_ganancia === null ? 'no se pudo leer la ganancia realizada' : venta_parcial_con_ganancia ? `ya hay ventas parciales con ganancia (${texto(realizada as bigint)} USD realizados)` : 'no hay ventas parciales con ganancia',
+  ];
+  return { en_perdida, venta_parcial_con_ganancia, permitida, detalle: partes.join('; ') };
+}

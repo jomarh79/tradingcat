@@ -64,7 +64,7 @@ describe('v0.87: el Motor aplica el tope en la recompra de PMP', () => {
     corrida_id: 'c', ticker: 'X', portafolio_codigo: 'PMP', tipo_evaluacion: 'recompra', ruta: 'analitica', fecha_evaluacion: '2026-11-25',
     reglas_versiones_ids: [], parametros_versiones: [], snapshot_id: 's', agentes_requeridos: [], resultados_agentes: {},
     auditoria: { veredicto: 'CUMPLE', reglas_revisadas: [] } as never, director: { estado: 'ok' }, datos_vencidos: [], datos_faltantes: [], posicion_confirmada: true,
-    capital: { efectivo_disponible: '40', monto_requerido: '10', veredicto_riesgo: 'VIABLE' }, tesis_estado: 'intacta', monto_operacion: '10', momento: { detonante_confirmado: true }, ...x,
+    capital: { efectivo_disponible: '40', monto_requerido: '10', veredicto_riesgo: 'VIABLE' }, tesis_estado: 'intacta', monto_operacion: '10', momento: { detonante_confirmado: true }, condicion_recompra: { en_perdida: true, venta_parcial_con_ganancia: false, permitida: true, detalle: 'en pérdida' }, ...x,
   });
   const ok = { posicion_actual: '0.00', portafolio_total: '100.00', tope: '10.00', posicion_despues: '10.00', excede: false };
   it('dentro del tope y con detonante: RECOMPRAR', () => {

@@ -213,6 +213,7 @@ export interface DatosCongelados {
   salida_pmp?: Pick<EntradaSalidaPMP, 'monto_invertido' | 'niveles' | 'senales_previas'> & { stop?: string | null };
   /** v0.87: PMP + recompra. Tope de 10% por activo ya calculado con los datos de la base (activos + efectivo). */
   limite_posicion?: EntradaMotor['limite_posicion'];
+  condicion_recompra?: EntradaMotor['condicion_recompra'];
   /** v0.92: comparación del ticker con sus competidores de la watchlist (solo informativa); pasa tal cual a `referencias.comparacion_pares`. */
   comparacion_pares?: unknown;
   /** v0.96: riesgo país del ticker analizado (lista fija); pasa tal cual a `referencias.riesgo_pais`. */
@@ -672,6 +673,7 @@ export async function ejecutarCorrida(
     ...(m.capital !== undefined ? { capital: m.capital } : {}),
     ...(m.tesis_estado !== undefined ? { tesis_estado: m.tesis_estado } : {}),
     ...(portafolio === 'PMP' && tipo === 'recompra' && datos.limite_posicion !== undefined ? { limite_posicion: datos.limite_posicion } : {}),
+    ...(portafolio === 'PMP' && tipo === 'recompra' && datos.condicion_recompra !== undefined ? { condicion_recompra: datos.condicion_recompra } : {}),
     ...(momento !== undefined ? { momento } : {}),
     // v0.99: el filtro solo rige si quien llama aporta `calidad_empresa` (analisis-guardado siempre lo aporta; si la lectura falla llega con «sin datos», que no compra)
     ...((portafolio === 'PCP' || portafolio === 'PMP') && tipo === 'nueva_posicion' && datos.calidad_empresa !== undefined ? calidadParaMotor(datos.calidad_empresa) : {}),

@@ -153,6 +153,25 @@ function decidirEntrada(e: EntradaMotor, recompra: boolean): Resolucion {
       ? 'Sin límites de riesgo registrados: se reporta como informativo, no bloquea' : 'Efectivo suficiente',
   });
 
+  // Nivel 1b (v0.135, solo PMP + recompra): se recompra solo si el trade va en pérdida o, con ganancia, si ya hubo ventas parciales con ganancia.
+  if (e.portafolio_codigo === 'PMP' && recompra) {
+    const c = e.condicion_recompra;
+    if (c === undefined || c.permitida === null) {
+      return {
+        decision: 'NO_EVALUABLE', nivel: 'datos', detalle: `No se pudo comprobar la condición de recompra de PMP (pérdida o ventas parciales con ganancia): ${c?.detalle ?? 'falta el dato'}`,
+        motivos: [...motivos, { nivel: 'reglas', codigo: 'CONDICION_RECOMPRA', resultado: 'no_evaluable', detalle: c?.detalle ?? 'Falta leer el trade' }],
+      };
+    }
+    if (!c.permitida) {
+      return {
+        decision: negativa, nivel: 'reglas', motivo_codigo: 'recompra_sin_perdida_ni_venta',
+        detalle: `PMP solo recompra si el trade va en pérdida o ya hubo ventas parciales con ganancia: ${c.detalle}`,
+        motivos: [...motivos, { nivel: 'reglas', codigo: 'CONDICION_RECOMPRA', resultado: 'incumple', detalle: c.detalle }],
+      };
+    }
+    motivos.push({ nivel: 'reglas', codigo: 'CONDICION_RECOMPRA', resultado: 'cumple', detalle: c.detalle });
+  }
+
   // Nivel 2b (v0.87, solo PMP + recompra): un activo no puede pasar del 10% del portafolio (activos comprados + efectivo). Sin el dato no se supone.
   if (e.portafolio_codigo === 'PMP' && recompra) {
     const l = e.limite_posicion;
