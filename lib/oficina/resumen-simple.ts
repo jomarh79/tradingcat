@@ -1,0 +1,87 @@
+// v137: resumen "en palabras simples" de una corrida. Solo redacta lo que el código ya calculó (no decide nada, no usa IA).
+// Cada línea aparece únicamente si existe el dato; nunca se inventa.
+
+export interface EntradaResumenSimple {
+  decision: string | null;
+  tipo_evaluacion: string | null;
+  fundamental?: { veredicto: string | null; puntaje: number | null } | null;
+  salud_resumen?: string | null;
+  dividendo?: { estado: string | null; actual: number | null; promedio: number | null } | null;
+  recompra?: { disparada: boolean; senales: string[]; condicion?: { permitida: boolean | null; en_perdida: boolean | null } | null } | null;
+  per?: { actual: number | null; promedio: number | null; relacion: string | null } | null;
+  ganancia_anualizada_pct?: number | null;
+  minimo_anualizado_pct?: number;
+}
+
+export interface LineaResumen { titulo: string; texto: string }
+
+const n1 = (v: number) => (Math.round(v * 10) / 10).toString();
+
+const SENAL: Record<string, string> = {
+  NIVEL_PASADO: 'el precio está en un nivel donde ya rebotó antes',
+  RSI_SOBREVENTA: 'el precio cayó demasiado rápido (sobreventa)',
+  KONCORDE_BAJO_CERO: 'el dinero grande está saliendo (Koncorde bajo cero)',
+  MOGALEF_BANDA_INFERIOR: 'el precio tocó el piso de su rango normal',
+  REBOTE_SMA_100_200: 'el precio rebotó en su promedio de 100 o 200 días',
+};
+
+export function resumenSimple(e: EntradaResumenSimple): { lineas: LineaResumen[]; resultado: string | null } {
+  const L: LineaResumen[] = [];
+  const minimo = e.minimo_anualizado_pct ?? 10;
+
+  if (e.salud_resumen) {
+    const t = e.salud_resumen === 'solida' ? 'gana dinero y le sobra efectivo'
+      : e.salud_resumen === 'aceptable' ? 'gana dinero; el efectivo que le sobra no está del todo claro'
+      : e.salud_resumen === 'debil' ? 'no está ganando dinero ni generando efectivo'
+      : e.salud_resumen === 'mixta' ? 'una de sus cuentas sale en negativo'
+      : null;
+    if (t) L.push({ titulo: 'Empresa', texto: t + (e.fundamental?.puntaje != null ? ` (calificación ${e.fundamental.puntaje} de 100)` : '') + '.' });
+  }
+
+  const dv = e.dividendo;
+  if (dv?.estado) {
+    const t = dv.estado === 'paga_verde' ? 'hoy paga más que su promedio, así que por ese lado está barata'
+      : dv.estado === 'paga_rojo' ? 'hoy paga menos que su promedio, así que por ese lado está cara'
+      : dv.estado === 'no_paga' ? 'no paga dividendos' : null;
+    if (t) L.push({ titulo: 'Dividendo', texto: t + '.' });
+  }
+
+  if (e.recompra) {
+    const s = e.recompra.senales.map(x => SENAL[x]).filter((x): x is string => !!x);
+    L.push({ titulo: 'Precio y señal técnica', texto: e.recompra.disparada && s.length > 0 ? `${s.join('; ')}, y eso da señal de recompra.` : 'ninguna señal técnica de recompra está activa.' });
+  }
+
+  const p = e.per;
+  if (p && p.actual != null && p.promedio != null && p.relacion) {
+    L.push({ titulo: 'Valuación', texto: `hoy la acción cuesta ${n1(p.actual)} veces lo que gana al año y su promedio es ${n1(p.promedio)}. ${p.relacion === 'por_debajo' ? 'Está barata.' : 'Está cara.'}` });
+  }
+
+  const g = e.ganancia_anualizada_pct;
+  if (g != null) {
+    L.push({ titulo: 'Proyección', texto: `con las cuentas de la Oficina, en 3 años ${g < 0 ? `perderías un ${n1(Math.abs(g))}% al año` : `ganarías un ${n1(g)}% al año`}, y tu mínimo para comprar es ganar ${minimo}%${g >= minimo ? ': sí lo cumple.' : '.'}` });
+  }
+
+  let resultado: string | null = null;
+  if (e.decision) {
+    const cara = p?.relacion === 'por_encima';
+    const corta = g != null && g < minimo;
+    const motivo = e.decision === 'ESPERAR' && (cara || corta)
+      ? 'Todo lo demás puede ir bien, pero el precio está caro. Si baja o la empresa gana más, la respuesta puede cambiar.'
+      : e.decision === 'ESPERAR' ? 'Todavía no se juntan las condiciones para comprar.'
+      : e.decision === 'RECOMPRAR' || e.decision === 'COMPRAR' ? 'Se cumplen las condiciones; tú autorizas la operación.'
+      : e.decision === 'NO_RECOMPRAR' ? 'Una regla de recompra no se cumple.'
+      : e.decision === 'NO_COMPRAR' || e.decision === 'BLOQUEADO' ? 'Una regla obligatoria lo impide.'
+      : '';
+    resultado = `${e.decision}${motivo ? '. ' + motivo : '.'}`;
+    L.push({ titulo: 'Resultado', texto: resultado });
+  }
+
+  const c = e.recompra?.condicion;
+  if (c && c.permitida !== null) {
+    const frenos = e.decision === 'ESPERAR' && (p?.relacion === 'por_encima' || (g != null && g < minimo));
+    L.push({ titulo: 'Tu regla', texto: c.permitida
+      ? `${c.en_perdida ? 'como el trade va perdiendo, recomprar está permitido' : 'como ya vendiste una parte con ganancia, recomprar está permitido'}${frenos ? '. Pero la valuación sigue frenando la compra.' : '.'}`
+      : 'el trade va ganando y no has vendido nada con ganancia, así que no se recompra.' });
+  }
+  return { lineas: L, resultado };
+}

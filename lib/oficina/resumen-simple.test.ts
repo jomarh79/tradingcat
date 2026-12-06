@@ -1,0 +1,27 @@
+import { describe, it, expect } from 'vitest';
+import { resumenSimple } from './resumen-simple';
+
+describe('resumenSimple', () => {
+  it('ABT: recompra permitida pero valuación cara => ESPERAR explicado', () => {
+    const r = resumenSimple({
+      decision: 'ESPERAR', tipo_evaluacion: 'recompra', fundamental: { veredicto: 'ACEPTABLE', puntaje: 70 }, salud_resumen: 'solida',
+      dividendo: { estado: 'paga_verde', actual: 0.607, promedio: 0.49 },
+      recompra: { disparada: true, senales: ['NIVEL_PASADO'], condicion: { permitida: true, en_perdida: false } },
+      per: { actual: 38.2, promedio: 29.1, relacion: 'por_encima' }, ganancia_anualizada_pct: -5.27,
+    });
+    const t = r.lineas.map(l => `${l.titulo}: ${l.texto}`).join('\n');
+    expect(t).toContain('gana dinero y le sobra efectivo (calificación 70 de 100)');
+    expect(t).toContain('38.2 veces');
+    expect(t).toContain('perderías un 5.3% al año');
+    expect(t).toContain('ya vendiste una parte con ganancia');
+    expect(t).toContain('la valuación sigue frenando');
+    expect(r.resultado).toContain('ESPERAR. Todo lo demás');
+  });
+  it('sin datos no inventa líneas', () => {
+    expect(resumenSimple({ decision: null, tipo_evaluacion: null }).lineas).toEqual([]);
+  });
+  it('no permitida', () => {
+    const r = resumenSimple({ decision: 'NO_RECOMPRAR', tipo_evaluacion: 'recompra', recompra: { disparada: false, senales: [], condicion: { permitida: false, en_perdida: false } } });
+    expect(r.lineas.some(l => l.texto.includes('no se recompra'))).toBe(true);
+  });
+});

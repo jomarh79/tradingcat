@@ -8,6 +8,7 @@ import { FaSync, FaSearch, FaSpinner, FaTimes } from 'react-icons/fa'
 import { Briefcase } from 'lucide-react'
 import RevisionPmp from './RevisionPmp'
 import TablaComparacionPares from './TablaComparacionPares'
+import { resumenSimple } from '@/lib/oficina/resumen-simple'
 
 const C = { accent: '#00bfff', success: '#22c55e', danger: '#f43f5e', warning: '#eab308', card: '#080808', border: '#1a1a1a' }
 
@@ -288,6 +289,29 @@ export default function OficinaPage() {
             </>)}
           </Seccion>
         )}
+
+        {(() => {
+          const fund = d.agentes.find(a => a.agente === 'fundamental')
+          const r = resumenSimple({
+            decision: d.corrida.decision, tipo_evaluacion: d.corrida.tipo_evaluacion,
+            fundamental: fund ? { veredicto: fund.veredicto, puntaje: fund.puntaje } : null,
+            salud_resumen: d.salud_financiera?.resumen ?? null,
+            dividendo: d.dividendo_pmp ? { estado: d.dividendo_pmp.estado, actual: d.dividendo_pmp.rendimiento_actual, promedio: d.dividendo_pmp.rendimiento_promedio } : null,
+            recompra: d.recompra ? { disparada: d.recompra.disparada, senales: d.recompra.senales_cumplidas, condicion: d.recompra.condicion ?? null } : null,
+            per: d.valuacion?.per ? { actual: d.valuacion.per.per_actual, promedio: d.valuacion.per.per_promedio, relacion: d.valuacion.per.relacion } : null,
+            ganancia_anualizada_pct: d.valuacion?.ganancia_anualizada_pct ?? null,
+          })
+          if (r.lineas.length === 0) return null
+          return (
+            <Seccion titulo={`${d.corrida.ticker ?? ''} en palabras simples`}>
+              {r.lineas.map((l, i) => (
+                <div key={i} style={{ fontSize: 13, marginBottom: 5, color: l.titulo === 'Resultado' ? colorDecision(d.corrida.decision) : '#ddd', fontWeight: l.titulo === 'Resultado' ? 700 : 400 }}>
+                  <b>{l.titulo}:</b> {l.texto}
+                </div>
+              ))}
+            </Seccion>
+          )
+        })()}
 
         <Seccion titulo="Motivos">
           {d.motivos.length === 0
