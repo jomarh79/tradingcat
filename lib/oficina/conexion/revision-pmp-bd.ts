@@ -3,7 +3,7 @@
 import { itemsDesdeFinnhub } from '../agentes-ia/datos-finnhub';
 import { itemsDesdeIncomeStatement } from '../agentes-ia/datos-fundamental';
 import { obtenerVelasDiariasDe } from '../agentes-ia/datos-velas';
-import { obtenerDatosFundamental } from '../agentes-ia/datos-reales';
+import { leer, obtenerDatosFundamental } from '../agentes-ia/datos-reales';
 import type { DepsDatosReales } from '../agentes-ia/datos-reales';
 import type { ItemDato } from '../agentes-ia/validar-fundamental';
 import { revisionSemestralPMP } from '../motor/revision-pmp';
@@ -15,6 +15,7 @@ import type { ResultadoValuacion } from './valuacion-modelos';
 import { limpiarTicker } from './corridas-lectura';
 import type { ClienteLectura, ResultadoLectura } from './corridas-lectura';
 import { datosFundamentalesDeItems } from './revision-pmp-datos';
+import { itemsRevisionDesdeWebull, RUTA_WEBULL_BALANCE, RUTA_WEBULL_FLUJO } from './webull-revision';
 import { agregarRevision, sumarMeses, MESES_ENTRE_REVISIONES } from './revision-pmp-historial';
 import type { EntradaRevision } from './revision-pmp-historial';
 import { datosFinnhubRevision } from './revision-pmp-finnhub';
@@ -95,6 +96,14 @@ export async function ejecutarRevisionPmp(deps: DepsDatosReales, cliente: Client
     if (inc.ok) items = items.concat(inc.items); else avisos.push(...inc.errores);
     const fin = itemsDesdeFinnhub({ reportado: dr.datos.finnhub_reportado, reportado_trimestral: dr.datos.finnhub_reportado_trimestral, metric: dr.datos.finnhub_metric }, { generado_en: ahora });
     if (fin.ok) items = items.concat(fin.items); else avisos.push(...fin.errores);
+    // v139: Webull completa balance y flujo de caja anual solo donde Finnhub no trae el dato (no pisa nada, no rellena con cero).
+    const simbolo = encodeURIComponent(ticker);
+    const cab = { Accept: 'application/json', Authorization: deps.authorization };
+    const [bal, flu] = await Promise.all([leer(deps, `${deps.origen}${RUTA_WEBULL_BALANCE}?symbol=${simbolo}`, cab), leer(deps, `${deps.origen}${RUTA_WEBULL_FLUJO}?symbol=${simbolo}`, cab)]);
+    if (!bal.ok) avisos.push(`Webull balance: no se pudo leer (${bal.motivo})`);
+    if (!flu.ok) avisos.push(`Webull flujo de caja: no se pudo leer (${flu.motivo})`);
+    const w = itemsRevisionDesdeWebull(bal.ok ? bal.json : null, flu.ok ? flu.json : null, items);
+    items = items.concat(w.items); avisos.push(...w.avisos);
   }
   const f = datosFundamentalesDeItems(items, extra);
   avisos.push(...f.avisos);
