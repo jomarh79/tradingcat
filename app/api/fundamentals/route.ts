@@ -3,6 +3,7 @@ import { isOwnerRequest } from '@/lib/api-auth'
 import { getWebullAccessToken } from '@/lib/webull-auth'
 import { WebullError, webullConfigurado, webullGet } from '../webull/webull-get'
 import { MONEDA_PRECIO, monedaDeFila, unaFilaPorAnio } from '@/lib/oficina/conexion/moneda-anual'
+import { aUsd, crearTasaAUsd } from '@/lib/oficina/conexion/conversion-usd'
 
 // GET /api/fundamentals?symbol=AAPL
 // Trae P/E, P/S, Payout Ratio y Dividend Yield desde Finnhub (plan gratuito) — valores actuales (TTM),
@@ -286,34 +287,47 @@ async function fetchWebullHistory(symbol: string, finnhubRows: any[]): Promise<{
   const filas = unaFilaPorAnio(
     anual.filter((e) => numero(e?.fiscalYear) !== null && typeof e?.endDate === 'string' && (numero(e?.revenue) !== null || numero(e?.dilutedEps) !== null)),
   )
-    .filter((e) => monedaDeFila(e) === MONEDA_PRECIO)
     .sort((a, b) => b.fiscalYear - a.fiscalYear)
     .slice(0, 5)
-  if (filas.length === 0) return { rows: null, motivo: ri.filas === null ? `estado_de_resultados_${ri.motivo}` : 'sin_filas_en_usd' }
+  if (filas.length === 0) return { rows: null, motivo: ri.filas === null ? `estado_de_resultados_${ri.motivo}` : 'sin_filas' }
+  const tasaAUsd = crearTasaAUsd()
   const cfAnual: any[] = unaFilaPorAnio(
     (rf.filas ?? []).filter((r) => Number(r.fiscal_period) === 0).map((r) => ({
       fiscalYear: r.fiscal_year, currency: r.currency, cfo: aNumero(r.cfo), dna: aNumero(r.dna), capex: aNumero(r.capex),
     })),
   )
-  const rows = filas.map((e) => {
-    const f = finnhubRows.find((r) => r.year === e.fiscalYear)
+  // v145: los años en otra moneda (ZTO/CNY, PBR/BRL) se convierten a USD con el tipo de cambio de la fecha de cierre; sin tasa, el año se omite.
+  const rows: any[] = []
+  const sinTasa = new Set<string>()
+  for (const e of filas) {
+    const moneda = monedaDeFila(e)
+    const tasa = moneda === MONEDA_PRECIO ? 1 : await tasaAUsd(moneda, String(e.endDate).slice(0, 10))
+    if (tasa === null) { sinTasa.add(moneda); continue }
+    const convertida = moneda !== MONEDA_PRECIO
+    const f = convertida ? undefined : finnhubRows.find((r) => r.year === e.fiscalYear) // Finnhub no se mezcla con montos convertidos
     const cf = cfAnual.find((c) => c?.fiscalYear === e.fiscalYear)
+    const tasaCf = cf === undefined ? tasa : monedaDeFila(cf) === moneda ? tasa : monedaDeFila(cf) === MONEDA_PRECIO ? 1 : await tasaAUsd(monedaDeFila(cf), String(e.endDate).slice(0, 10))
     const fin = new Date(String(e.endDate).slice(0, 10) + 'T00:00:00Z')
     fin.setUTCDate(fin.getUTCDate() + DIAS_PRESENTACION_ESTIMADA)
-    return {
+    const cfo = tasaCf === null ? null : aUsd(numero(cf?.cfo), tasaCf)
+    const dna = tasaCf === null ? null : aUsd(numero(cf?.dna), tasaCf)
+    const capex = tasaCf === null ? null : aUsd(numero(cf?.capex), tasaCf)
+    rows.push({
       year: e.fiscalYear,
       endDate: e.endDate,
       filedDate: f?.filedDate ?? (Number.isNaN(fin.getTime()) ? null : fin.toISOString().slice(0, 10)),
-      eps: numero(e.dilutedEps) ?? f?.eps ?? null,
-      revenue: numero(e.revenue) ?? f?.revenue ?? null,
+      eps: aUsd(numero(e.dilutedEps), tasa) ?? f?.eps ?? null,
+      revenue: aUsd(numero(e.revenue), tasa) ?? f?.revenue ?? null,
       sharesOutstanding: numero(e.dilutedAvgShares) ?? f?.sharesOutstanding ?? null,
       dividendPerShare: f?.dividendPerShare ?? null,
-      operatingCashFlow: numero(cf?.cfo) ?? f?.operatingCashFlow ?? null,
+      operatingCashFlow: cfo ?? f?.operatingCashFlow ?? null,
       stockholdersEquity: f?.stockholdersEquity ?? null,
-      depreciationAmortization: numero(cf?.dna) ?? f?.depreciationAmortization ?? null,
-      capitalExpenditures: numero(cf?.capex) !== null ? Math.abs(cf.capex) : f?.capitalExpenditures ?? null,
-    }
-  })
+      depreciationAmortization: dna ?? f?.depreciationAmortization ?? null,
+      capitalExpenditures: capex !== null ? Math.abs(capex) : f?.capitalExpenditures ?? null,
+      ...(convertida ? { monedaOriginal: moneda } : {}),
+    })
+  }
+  if (rows.length === 0) return { rows: null, motivo: sinTasa.size > 0 ? `sin_tipo_de_cambio_${[...sinTasa].join('_')}` : 'sin_filas' }
   return { rows, motivo: 'ok' }
 }
 

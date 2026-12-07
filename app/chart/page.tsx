@@ -127,6 +127,7 @@ interface OwnHistoryEntry {
   dividendPerShare: number | null
   operatingCashFlow: number | null
   stockholdersEquity: number | null
+  monedaOriginal?: string // v145: el reporte venía en otra moneda y se convirtió a USD con el tipo de cambio de la fecha de cierre
 }
 
 interface RatioSet {
@@ -1242,6 +1243,10 @@ useEffect(() => {
 
             <div style={{ fontSize: 9, color: '#444', marginTop: 8 }}>
               El fundamental (EPS, ventas, flujo de caja, capital contable) se actualiza una vez al año en la fecha real de presentación del 10-K ante la SEC; el precio se mueve a diario.
+              {(() => {
+                const monedas = Array.from(new Set(fundamentals.ownHistory.map(h => h.monedaOriginal).filter((m): m is string => !!m)))
+                return monedas.length > 0 ? ` Esta empresa reporta en ${monedas.join(', ')}: EPS, ventas y flujo de caja se convirtieron a USD con el tipo de cambio de la fecha de cierre de cada ejercicio (Banco Central Europeo). Si cada ADR representa varias acciones, los ratios no cuadran con el precio del ADR. El capital contable no se convierte, por eso Price / Book puede salir vacío.` : ''
+              })()}
             </div>
           </div>
         )}
