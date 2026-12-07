@@ -54,6 +54,20 @@ interface CashFlowEntry {
   fcf: number | null
 }
 
+interface BalanceEntry {
+  fiscalYear: number
+  endDate: string
+  longTermDebt: number | null
+  currentDebt: number | null
+}
+
+interface BalanceApiResponse {
+  success: boolean
+  annual?: BalanceEntry[]
+  campos?: string[]
+  error?: string
+}
+
 interface CashFlowApiResponse {
   success: boolean
   annual?: CashFlowEntry[]
@@ -63,7 +77,7 @@ interface CashFlowApiResponse {
 // Columna genérica — año real, TTM o forward (estimado)
 type Column = { key: string; label: string; entry: IncomeEntry | null; isForward?: boolean }
 
-type RowKey = keyof Omit<IncomeEntry, 'fiscalYear' | 'fiscalPeriod' | 'endDate' | 'currency'> | 'ebitda' | 'fcf'
+type RowKey = keyof Omit<IncomeEntry, 'fiscalYear' | 'fiscalPeriod' | 'endDate' | 'currency'> | 'ebitda' | 'fcf' | 'deuda'
 
 interface RowDef {
   label: string
@@ -122,6 +136,12 @@ const SECTIONS: Section[] = [
     title: 'Acciones',
     rows: [
       { label: 'Promedio de Acciones Diluidas (Diluted Shares)', key: 'dilutedAvgShares', growth: true, invertGrowth: true, isCurrency: true },
+    ],
+  },
+  {
+    title: 'Deuda',
+    rows: [
+      { label: 'Deuda total (Total Debt)', key: 'deuda', growth: true, invertGrowth: true, isCurrency: true },
     ],
   },
   {
@@ -210,6 +230,20 @@ function buildFcfIndex(cf: CashFlowApiResponse | null): DaIndex {
     byYear.set(h.fiscalYear, h.fcf)
     const ms = dayMs(h.endDate)
     if (!Number.isNaN(ms)) byDate.push({ ms, da: h.fcf })
+  })
+  return { byDate, byYear }
+}
+
+// Deuda total anual (Webull, balance): deuda de largo plazo + deuda corriente. Si solo viene una de las dos se usa esa; si no viene ninguna, el año queda vacío (no se supone cero).
+function buildDebtIndex(bs: BalanceApiResponse | null): DaIndex {
+  const byDate: DaIndex['byDate'] = []
+  const byYear = new Map<number, number>()
+  bs?.annual?.forEach((h) => {
+    if (h.longTermDebt == null && h.currentDebt == null) return
+    const total = (h.longTermDebt ?? 0) + (h.currentDebt ?? 0)
+    byYear.set(h.fiscalYear, total)
+    const ms = dayMs(h.endDate)
+    if (!Number.isNaN(ms)) byDate.push({ ms, da: total })
   })
   return { byDate, byYear }
 }
@@ -331,6 +365,8 @@ function FundamentalsPageInner() {
   const [daLoading, setDaLoading] = useState(false)
   const [fcfIndex, setFcfIndex] = useState<DaIndex>(EMPTY_DA)
   const [cfLoading, setCfLoading] = useState(false)
+  const [debtIndex, setDebtIndex] = useState<DaIndex>(EMPTY_DA)
+  const [debtInfo, setDebtInfo] = useState<{ cargado: boolean; campos: string[]; error: string | null }>({ cargado: false, campos: [], error: null })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [ampliada, setAmpliada] = useState<Ampliada | null>(null)
@@ -339,6 +375,8 @@ function FundamentalsPageInner() {
     setIncomeData(null)
     setDaIndex(EMPTY_DA)
     setFcfIndex(EMPTY_DA)
+    setDebtIndex(EMPTY_DA)
+    setDebtInfo({ cargado: false, campos: [], error: null })
     setError(null)
     if (!ticker) { setLoading(false); setDaLoading(false); setCfLoading(false); return }
 
@@ -375,6 +413,16 @@ function FundamentalsPageInner() {
       })
       .finally(() => { if (!cancelled) setCfLoading(false) })
 
+    // Deuda (Webull, balance anual): llega aparte
+    authedFetch(`/api/webull/balance-sheet?symbol=${encodeURIComponent(ticker)}`)
+      .then((r) => r.json().catch(() => null))
+      .catch(() => null)
+      .then((bs: BalanceApiResponse | null) => {
+        if (cancelled) return
+        setDebtIndex(buildDebtIndex(bs))
+        setDebtInfo({ cargado: true, campos: bs?.campos ?? [], error: bs && !bs.success ? (bs.error ?? 'sin datos') : bs ? null : 'no se pudo leer' })
+      })
+
     return () => { cancelled = true }
   }, [ticker])
 
@@ -400,6 +448,10 @@ function FundamentalsPageInner() {
     if (key === 'fcf') {
       if (col.isForward || !col.entry || col.key === 'ttm') return null // el flujo de caja de Webull es anual
       return findByPeriod(fcfIndex, col.entry)
+    }
+    if (key === 'deuda') {
+      if (col.isForward || !col.entry || col.key === 'ttm') return null // el balance de Webull es anual
+      return findByPeriod(debtIndex, col.entry)
     }
     if (col.isForward) {
       return key === 'dilutedEps' ? (incomeData?.forwardEps?.eps ?? null) : null
@@ -446,6 +498,9 @@ function FundamentalsPageInner() {
   const sparkLabels = annualCols.map((c) => c.label)
 
   const hasAnyEbitda = columns.some((c) => getValue(c, 'ebitda') != null)
+  const hasAnyDebt = columns.some((c) => getValue(c, 'deuda') != null)
+  // Bancos y financieras: Webull no trae costo de ventas, utilidad bruta ni ingreso operativo (su estado de resultados es distinto)
+  const sinEstructuraIndustrial = annual.length > 0 && annual.every((e) => e.costOfRevenue == null && e.grossProfit == null && e.opIncome == null)
   const currency = last10[last10.length - 1]?.currency
   const nonUsd = currency && currency !== 'USD' ? currency : null
 
@@ -550,6 +605,9 @@ function FundamentalsPageInner() {
                 : ' No hay estimado de EPS disponible hacia adelante para este símbolo.'}
               {' '}EBITDA = Operating Income (Webull) + Depreciación y Amortización (Finnhub, 10-K), cruzados por fecha de cierre del ejercicio — solo disponible para años anuales con reporte 10-K (no TTM ni forward). No se incluye Basic EPS (Webull solo expone Diluted EPS). Flujo de Caja Libre = flujo de caja operativo + capex (Webull, estado de flujo de caja anual; sin TTM ni estimado). Tendencia: una barra por año completo, verde si es positivo y roja si es negativo.
               {!daLoading && !hasAnyEbitda && ' No se encontró D&A para este símbolo — puede ser un ETF u otro caso sin 10-K propio.'}
+              {' '}Deuda total = deuda de largo plazo + deuda corriente (Webull, balance anual; sin TTM ni estimado). En «Deuda total» el crecimiento positivo (más deuda) se muestra en rojo.
+              {debtInfo.cargado && !hasAnyDebt && ` Webull no trajo deuda para este símbolo${debtInfo.error ? ` (${debtInfo.error})` : ''}${debtInfo.campos.length > 0 ? `; campos recibidos del balance: ${debtInfo.campos.slice(0, 40).join(', ')}` : ''}.`}
+              {sinEstructuraIndustrial && ' Este parece un banco o empresa financiera: Webull no reporta costo de ventas, utilidad bruta, gastos operativos ni ingreso operativo para ellas, por eso esas filas (y el EBITDA y el flujo de caja libre, que dependen de ellas) quedan en «—». Sus datos útiles son ingresos, utilidad neta, EPS y acciones.'}
               {nonUsd && ` Los montos están en ${nonUsd}, no en dólares (el símbolo $ se muestra solo por formato).`}
             </div>
           </>
