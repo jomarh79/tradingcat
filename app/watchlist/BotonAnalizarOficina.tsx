@@ -66,6 +66,8 @@ export default function BotonAnalizarOficina({ ticker, portafolios, portafolioNo
   // v0.126: la ficha PMP-09 se aprueba aquí, al terminar la corrida de PMP; al aprobar se repite SOLO la corrida de PMP.
   const ultimoInicio = useRef(0)
   const [versionFicha, setVersionFicha] = useState(0)
+  const [, setTick] = useState(0)                         // v142: repinta la tarjeta cuando llega la recompra manual
+  const [recomprando, setRecomprando] = useState(false)
   const reanalizarPmp = async () => {
     setCorriendo(true); setFallo('')
     try {
@@ -111,13 +113,7 @@ export default function BotonAnalizarOficina({ ticker, portafolios, portafolioNo
         if (r.status === 429) return { res: null, fallo: 'Espera unos segundos entre un análisis y otro y vuelve a intentar' }
         const j = (await r.json().catch(() => null)) as Resultado | null
         if (!j) return { res: null, fallo: `El servidor respondió ${r.status} sin detalle` }
-        // v0.80: posición PCP en zona de recompra → evaluar la recompra con el monto que toca (25 o 50). El servidor pide 30 s entre análisis.
-        const rs = j.recompra_sugerida
-        if (evaluacion === undefined && (portafolioUsado === 'PCP' || portafolioUsado === 'PMP' || portafolioUsado === 'PLP') && j.ok && rs?.zona === true && rs.monto_siguiente !== null) {
-          await new Promise(x => setTimeout(x, ESPERA_ENTRE_ANALISIS_MS))
-          const r2 = await llamar(portafolioUsado, rs.monto_siguiente, 'recompra')
-          j.recompra_res = r2.res; j.recompra_fallo = r2.fallo
-        }
+        // v142: ya NO se encadena una segunda corrida: un ▶ = una corrida. Si la posición está en zona de recompra, la tarjeta muestra un botón para evaluarla a mano.
         return { res: j, fallo: '' }
       } catch {
         return { res: null, fallo: 'No se pudo conectar con el servidor (el análisis puede seguir en marcha: revísalo en /oficina en un minuto)' }
@@ -184,14 +180,27 @@ export default function BotonAnalizarOficina({ ticker, portafolios, portafolioNo
                       {res.recompra_sugerida?.zona === true && (
                         <div style={{ marginTop: 10, borderTop: '1px solid #151515', paddingTop: 8 }}>
                           <div style={{ fontWeight: 700, color: '#eab308', marginBottom: 4 }}>{res.recompra_sugerida.por_stop === true || res.recompra_sugerida.por_senal === true ? `Recompra ${(res as { portafolio?: string }).portafolio ?? portafolio} (${[res.recompra_sugerida.por_stop ? 'stop tocado' : '', res.recompra_sugerida.por_senal ? 'señal de recompra' : ''].filter(Boolean).join(' y ')})` : 'Zona de recompra'}: evaluación de recompra{res.recompra_sugerida.monto_siguiente ? ` (${res.recompra_sugerida.monto_siguiente} USD)` : ''}</div>
-                          {res.recompra_res?.ok ? (
+                          {!res.recompra_res && !res.recompra_fallo && res.recompra_sugerida.monto_siguiente !== null && (
+                            <button
+                              disabled={recomprando || corriendo}
+                              onClick={async () => {
+                                setRecomprando(true)
+                                const pu = (res as { portafolio?: string }).portafolio ?? portafolio
+                                const r2 = await llamar(pu, res.recompra_sugerida!.monto_siguiente as string, 'recompra')
+                                res.recompra_res = r2.res; res.recompra_fallo = r2.fallo
+                                setRecomprando(false); setTick(t => t + 1)
+                              }}
+                              style={{ background: '#0a0a0a', border: '1px solid #eab308', color: '#eab308', borderRadius: 6, padding: '6px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                            >{recomprando ? 'Evaluando recompra…' : `Evaluar recompra (${res.recompra_sugerida.monto_siguiente} USD)`}</button>
+                          )}
+                          {(res.recompra_res || res.recompra_fallo) && (res.recompra_res?.ok ? (
                             <>
                               <div style={{ color: '#ccc' }}>Decisión: <b>{etiqueta(res.recompra_res.decision)}</b> · Estado: {etiqueta(res.recompra_res.estado_final)} · Auditor: {etiqueta(res.recompra_res.auditoria_veredicto)}</div>
                               {(res.recompra_res.motivos ?? []).slice(0, 4).map((m, i) => <div key={i} style={{ color: '#eab308', marginTop: 3 }}>• {etiqueta(m.codigo)}: {m.detalle}</div>)}
                             </>
                           ) : (
                             <div style={{ color: '#ef4444' }}>{res.recompra_res?.error ?? (res.recompra_fallo || (res.recompra_sugerida.monto_siguiente ? 'No se pudo evaluar la recompra' : 'No toca recompra automática (revisa tus compras)'))}{(res.recompra_res?.problemas ?? []).map((x, i) => <div key={i}>• {x}</div>)}</div>
-                          )}
+                          ))}
                         </div>
                       )}
                       <a href="/oficina" target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', marginTop: 8, color: '#00bfff', textDecoration: 'none', fontWeight: 700 }}>Ver el detalle en Oficina →</a>

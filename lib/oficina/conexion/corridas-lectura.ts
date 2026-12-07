@@ -369,7 +369,7 @@ export interface ValuacionDetalle {
 
 /** Valuación por código guardada en las referencias de la corrida (v0.63). Solo lectura; lo que falte queda en null. */
 export function valuacionDe(ref: Record<string, unknown>): ValuacionDetalle | null {
-  const x = ref['valuacion_modelo'];
+  const x = esObj(ref['valuacion_modelo']) ? ref['valuacion_modelo'] : ref['valuacion_informativa'];
   if (!esObj(x)) return null;
   const m = esObj(x['modelo']) ? (x['modelo'] as Record<string, unknown>) : {};
   return {

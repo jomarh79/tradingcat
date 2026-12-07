@@ -263,6 +263,17 @@ export async function ejecutarAnalisisGuardado(cliente: ClienteGuardado, deps: D
     const ultimaCerrada = cerradas[cerradas.length - 1];
     valuacion = await calcularValuacionCorrida(datosDeps, ticker, ultimaCerrada === undefined ? null : ultimaCerrada.close, hoyCorrida);
   }
+  // v142: en PMP la valuación se calcula SIEMPRE (también con posición abierta) para ver la proyección. En posición abierta es solo INFORMATIVA: va aparte
+  // (`valuacion_informativa`), no entra al sobre del Auditor ni a los analistas, así que no cambia ninguna decisión.
+  let valuacion_informativa: ValuacionCorrida | undefined;
+  if (portafolio === 'PMP' && valuacion === undefined) {
+    try {
+      const hoyInfo = fechaEnZona(new Date(deps.ahora()), ZONA_OFICINA);
+      const cerradasInfo = velas.ok ? velasDiariasCerradas(velas.velas.diarias, ahora) : [];
+      const ultimaInfo = cerradasInfo[cerradasInfo.length - 1];
+      valuacion_informativa = await calcularValuacionCorrida(datosDeps, ticker, ultimaInfo === undefined ? null : ultimaInfo.close, hoyInfo);
+    } catch { valuacion_informativa = undefined; }
+  }
   // v0.87: recompra de PMP: tope de 10% del portafolio por activo (activos + efectivo). Si no se puede calcular no se supone: el Motor deja NO_EVALUABLE.
   let limite_posicion: Awaited<ReturnType<typeof calcularLimitePosicionPmp>> | undefined;
   if (portafolio === 'PMP' && es_recompra) {
@@ -375,7 +386,7 @@ export async function ejecutarAnalisisGuardado(cliente: ClienteGuardado, deps: D
     snapshot_id, snapshot_generado_en: ahora, snapshot_fecha_datos: fechaEnZona(new Date(ahora), ZONA_OFICINA), expediente_id: exp.expediente_id, posicion_existe,
     reglas_versiones_ids: [], tesis_ref: null, parametros: par.filas as unknown as FilaParametro[], velas: velas.ok ? velas.velas : null,
     sobres: { [AGENTE_FUNDAMENTAL]: sobreFundamental, [AGENTE_TECNICO]: sobreTecnico }, sobre_auditor: null,
-    ...(ficha_datos !== undefined ? { ficha_datos } : {}), ...(salud_financiera !== undefined ? { salud_financiera } : {}), ...(calidad_empresa !== undefined ? { calidad_empresa } : {}), ...(preguntas_negocio !== undefined ? { preguntas_negocio } : {}), ...(dividendo_pmp !== undefined ? { dividendo_pmp } : {}), ...(valuacion !== undefined ? { valuacion_modelo: valuacion } : {}), ...(typeof rolExp === 'string' && rolExp !== '' ? { rol_expediente: rolExp } : {}), watchlist: watchlist.datos, ...(watchlist.avisos.length + avisos_pcp.length > 0 ? { avisos: [...watchlist.avisos, ...avisos_pcp] } : {}),
+    ...(ficha_datos !== undefined ? { ficha_datos } : {}), ...(salud_financiera !== undefined ? { salud_financiera } : {}), ...(calidad_empresa !== undefined ? { calidad_empresa } : {}), ...(preguntas_negocio !== undefined ? { preguntas_negocio } : {}), ...(dividendo_pmp !== undefined ? { dividendo_pmp } : {}), ...(valuacion !== undefined ? { valuacion_modelo: valuacion } : {}), ...(valuacion_informativa !== undefined ? { valuacion_informativa } : {}), ...(typeof rolExp === 'string' && rolExp !== '' ? { rol_expediente: rolExp } : {}), watchlist: watchlist.datos, ...(watchlist.avisos.length + avisos_pcp.length > 0 ? { avisos: [...watchlist.avisos, ...avisos_pcp] } : {}),
     ...(salida_pcp !== undefined ? { salida_pcp } : {}),
     ...(salida_pmp !== undefined ? { salida_pmp: { monto_invertido: salida_pmp.monto_invertido, niveles: salida_pmp.niveles, senales_previas: salida_pmp.senales_previas, stop: salida_pmp.stop } } : {}),
     ...(recompra_plp !== undefined ? { recompra_plp } : {}),

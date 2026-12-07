@@ -39,3 +39,11 @@ describe('resumenSimple proyección no calculable', () => {
     expect(r.lineas.find(l => l.titulo === 'Proyección')?.texto).toContain('sin EPS proyectado');
   });
 });
+
+describe('resumenSimple plan de salida', () => {
+  it('CAT: mantener con plan de salida', () => {
+    const r = resumenSimple({ decision: 'MANTENER', tipo_evaluacion: 'posicion_abierta', salida: { hechas: 0, total: 2, siguiente: 1, nivel: '772', distancia: 'faltan +31.6% para llegar al nivel', exigida: null } });
+    expect(r.lineas.find(l => l.titulo === 'Plan de salida')?.texto).toContain('0 de 2 salidas');
+    expect(r.lineas.find(l => l.titulo === 'Plan de salida')?.texto).toContain('772');
+  });
+});

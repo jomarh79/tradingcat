@@ -13,6 +13,8 @@ export interface EntradaResumenSimple {
   minimo_anualizado_pct?: number;
   /** Si hay modelo de valuación pero no se pudo calcular la ganancia anualizada: el motivo que dio el código. */
   proyeccion_motivo?: string | null;
+  /** Plan de salidas de PMP (posición abierta). */
+  salida?: { hechas: number | null; total: number | null; siguiente: number | null; nivel: string | null; distancia: string | null; exigida: string | null } | null;
   faltantes?: string[];
   motivos?: string[];
 }
@@ -66,6 +68,15 @@ export function resumenSimple(e: EntradaResumenSimple): { lineas: LineaResumen[]
   }
 
   if (g == null && e.proyeccion_motivo) L.push({ titulo: 'Proyección', texto: `no se pudo calcular (${e.proyeccion_motivo}).` });
+
+  const s = e.salida;
+  if (s) {
+    const plan = s.exigida
+      ? `hoy toca revisar una salida: ${s.exigida}`
+      : s.siguiente === null ? 'ya no quedan salidas por hacer'
+      : `llevas ${s.hechas ?? 0} de ${s.total ?? '—'} salidas; la siguiente es en el precio ${s.nivel ?? 'sin nivel planeado'}${s.distancia ? ` (${s.distancia})` : ''}. Hoy no se cumple ninguna condición para salir.`;
+    L.push({ titulo: 'Plan de salida', texto: plan });
+  }
 
   let resultado: string | null = null;
   if (e.decision) {
