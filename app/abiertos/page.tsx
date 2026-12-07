@@ -24,18 +24,6 @@ const fmtPrecio = (v: number | null | undefined) => {
   return `${n < 0 ? '-' : ''}$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
-// Mercado de EE.UU. (NYSE/Nasdaq): lun-vie 9:30–16:00 hora de Nueva York.
-// Usar la zona de NY evita desfases cuando cambia el horario de verano.
-const isMarketOpen = () => {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: 'numeric', hour12: false,
-  }).formatToParts(new Date())
-  const get  = (t: string) => parts.find(p => p.type === t)?.value
-  const wd   = get('weekday')
-  const time = (Number(get('hour')) % 24) + Number(get('minute')) / 60
-  return wd !== 'Sat' && wd !== 'Sun' && time >= 9.5 && time < 16
-}
-
 // Umbral para considerar un trade "actualizado" (gris) vs "desactualizado" (verde) —
 // un poco por encima de los 5min del cron, para dar margen.
 const FRESH_THRESHOLD_MIN = 6
@@ -401,7 +389,6 @@ export default function TradesAbiertosPage() {
     fontSize: 13, padding: '6px 0', textAlign: 'left',
   })
 
-  const marketOpen = isMarketOpen()
   const busy = isRefreshing || isUpdatingAll
 
   // Estado del botón de refresco individual
@@ -533,12 +520,6 @@ const renderPrice = (trade: any, style: React.CSSProperties) =>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {/* Estado mercado */}
             <div style={{ fontSize: '0.65rem', fontWeight: 'bold', letterSpacing: 0.5, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                <span style={{ width: 6, height: 6, borderRadius: '50%', background: marketOpen ? '#22c55e' : '#f43f5e', display: 'inline-block' }} />
-                <span style={{ color: marketOpen ? '#22c55e' : '#f43f5e' }}>
-                  {marketOpen ? 'Mercado abierto' : 'Mercado cerrado'}
-                </span>
-              </span>
               <span style={{ color: '#555' }}>
                 {currentTime.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}
               </span>
@@ -875,7 +856,7 @@ const renderPrice = (trade: any, style: React.CSSProperties) =>
 
         <div style={{ marginTop: 8, fontSize: 9, color: '#333', textAlign: 'right', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 5 }}>
           <Paw size={9} color="#333" opacity={0.4} />
-          Precios desde cron · actualiza cada 5min en horario de mercado
+          Precios desde cron · actualiza cada 3 min en horario de mercado
         </div>
       </div>
 

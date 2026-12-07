@@ -24,9 +24,7 @@ export async function POST(req: Request) {
   const mexicoTime = new Date(
     new Date().toLocaleString("en-US", { timeZone: "America/Mexico_City" })
   );
-  const day  = mexicoTime.getDay();
-  const time = mexicoTime.getHours() + mexicoTime.getMinutes() / 60;
-  const isMarketOpen = day >= 1 && day <= 5 && time >= 7 && time < 15;
+  
 
   let singleTicker: string | null = null;
   try {
@@ -35,10 +33,6 @@ export async function POST(req: Request) {
       if (body?.ticker) singleTicker = String(body.ticker).toUpperCase().trim();
     }
   } catch { /* Sin body */ }
-
-  if (!isMarketOpen && !singleTicker) {
-    return new Response("Mercado cerrado", { status: 200 });
-  }
 
   const todayStr = new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Mexico_City",

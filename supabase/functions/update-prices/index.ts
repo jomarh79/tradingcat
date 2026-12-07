@@ -14,13 +14,6 @@ serve(async (req) => {
     day: '2-digit'
   }).format(now);
 
-  const mexicoTime = new Date(now.toLocaleString("en-US", { timeZone: "America/Mexico_City" }));
-  const time = mexicoTime.getHours() + mexicoTime.getMinutes() / 60;
-
-  if (mexicoTime.getDay() < 1 || mexicoTime.getDay() > 5 || time < 7.5 || time >= 15) {
-    return new Response("Mercado cerrado");
-  }
-
   try {
     const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
     const SUPABASE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;

@@ -63,11 +63,9 @@ function mexicoClock(now = new Date()) {
   return { day, time };
 }
 
-// Ventana amplia (7:00–15:00 CDMX) que cubre el horario de Nueva York con y sin horario de verano.
-// No considera festivos de la bolsa.
+// Sin restricción de horario ni de días: la bolsa amplió su horario, así que el cron actualiza precios y manda alertas siempre
 function isMarketOpenNow(): boolean {
-  const { day, time } = mexicoClock();
-  return day >= 1 && day <= 5 && time >= 7 && time < 15;
+  return true;
 }
 
 // ── Webull: firma HMAC-SHA256 vía Web Crypto API (compatible con Deno) ─────
