@@ -78,9 +78,22 @@ function mexicoClock(now = new Date()) {
   return { day, time };
 }
 
-// Sin restricción de horario ni de días: la bolsa amplió su horario, así que se procesa siempre
+// Sin restricción de horario (la bolsa amplió su horario); solo se excluyen sábado y domingo
 function isMarketOpenNow(): boolean {
-  return true;
+  const { day } = mexicoClock();
+  return day >= 1 && day <= 5;
+}
+
+// Ventana regular (7:00–15:00 CDMX): corre cada 15 min. Fuera de ella, solo cada 30 min (minutos 0 y 30).
+function isRegularWindow(): boolean {
+  const { time } = mexicoClock();
+  return time >= 7 && time < 15;
+}
+function isOffHoursSlotToSkip(): boolean {
+  if (isRegularWindow()) return false;
+  const { time } = mexicoClock();
+  const minute = Math.floor((time % 1) * 60 + 0.5) % 60;
+  return minute % 30 >= 15; // omite los slots :15 y :45
 }
 
 // ── Webull: firma HMAC-SHA256 vía Web Crypto API (compatible con Deno) ─────
@@ -462,8 +475,11 @@ Deno.serve(async (req: Request) => {
     return new Response("Ticker inválido", { status: 400, headers: CORS });
   }
 
-  if (!isMarketOpen && !singleTicker && !force) {
-    return new Response("Mercado cerrado", { headers: CORS });
+   if (!isMarketOpen && !singleTicker && !force) {
+    return new Response("Fin de semana (sin actualización)", { headers: CORS });
+  }
+  if (isOffHoursSlotToSkip() && !singleTicker && !force) {
+    return new Response("Fuera de horario regular: se actualiza cada 30 min", { headers: CORS });
   }
 
   const todayStr = new Intl.DateTimeFormat("en-CA", {

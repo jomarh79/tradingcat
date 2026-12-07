@@ -14,6 +14,12 @@ serve(async (req) => {
     day: '2-digit'
   }).format(now);
 
+    const mexicoTime = new Date(now.toLocaleString("en-US", { timeZone: "America/Mexico_City" }));
+
+  if (mexicoTime.getDay() < 1 || mexicoTime.getDay() > 5) {
+    return new Response("Fin de semana");
+  }
+  
   try {
     const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
     const SUPABASE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;

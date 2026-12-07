@@ -63,9 +63,10 @@ function mexicoClock(now = new Date()) {
   return { day, time };
 }
 
-// Sin restricción de horario ni de días: la bolsa amplió su horario, así que el cron actualiza precios y manda alertas siempre
+// Sin restricción de horario (la bolsa amplió su horario); solo se excluyen sábado y domingo
 function isMarketOpenNow(): boolean {
-  return true;
+  const { day } = mexicoClock();
+  return day >= 1 && day <= 5;
 }
 
 // ── Webull: firma HMAC-SHA256 vía Web Crypto API (compatible con Deno) ─────
