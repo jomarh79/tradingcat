@@ -263,10 +263,10 @@ export async function ejecutarAnalisisGuardado(cliente: ClienteGuardado, deps: D
     const ultimaCerrada = cerradas[cerradas.length - 1];
     valuacion = await calcularValuacionCorrida(datosDeps, ticker, ultimaCerrada === undefined ? null : ultimaCerrada.close, hoyCorrida);
   }
-  // v142: en PMP la valuación se calcula SIEMPRE (también con posición abierta) para ver la proyección. En posición abierta es solo INFORMATIVA: va aparte
+  // v142: la valuación se calcula SIEMPRE (v143: en PMP, PCP y PLP) (también con posición abierta) para ver la proyección. En posición abierta es solo INFORMATIVA: va aparte
   // (`valuacion_informativa`), no entra al sobre del Auditor ni a los analistas, así que no cambia ninguna decisión.
   let valuacion_informativa: ValuacionCorrida | undefined;
-  if (portafolio === 'PMP' && valuacion === undefined) {
+  if ((portafolio === 'PMP' || portafolio === 'PCP' || portafolio === 'PLP') && valuacion === undefined) {   // v143: también PCP y PLP (mismo mínimo de 10% anualizado)
     try {
       const hoyInfo = fechaEnZona(new Date(deps.ahora()), ZONA_OFICINA);
       const cerradasInfo = velas.ok ? velasDiariasCerradas(velas.velas.diarias, ahora) : [];
