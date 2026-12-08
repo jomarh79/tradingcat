@@ -69,15 +69,14 @@ export function evaluarRecompraPMP(e: EntradaRecompraPMP): ResultadoRecompraPMP 
 /** v0.135 (decisión de Jaime, 4-dic): una recompra de PMP solo se permite si el trade va en PÉRDIDA (el cierre está bajo el costo promedio de lo que queda, con las recompras)
  *  o si, aun con ganancia, ya hubo ventas parciales con ganancia (ganancia realizada del trade > 0, como en NVDA). Sin ventas parciales con ganancia y sin pérdida no se recompra.
  *  `null` = no se pudo medir (nunca se supone); la Valuación y demás reglas siguen aplicando aparte. */
-/** v0.149: marca manual de Jaime: TP1, TP2 y TP3 del trade con el MISMO monto (los tres llenos, positivos e iguales) = posición en MANTENER_BAJO_VIGILANCIA; detiene las recompras. */
+/** v0.149 (corregida el 8-dic): con TP1, TP2 y TP3 del trade LLENOS (los tres con un monto mayor que 0, iguales o no) ya no hay más recompras; es también la marca visual de MANTENER_BAJO_VIGILANCIA. */
 export function marcaVigilanciaTp(tp: readonly [string | null, string | null, string | null]): boolean {
   if (tp.some(x => x === null)) return false;
-  const [a, b, c] = tp.map(x => dec(x as string)) as [bigint, bigint, bigint];
-  return a > BigInt(0) && a === b && b === c;
+  return (tp as readonly string[]).every(x => dec(x) > BigInt(0));
 }
 
 export interface CondicionRecompraPMP {
-  /** v0.149: true si TP1=TP2=TP3 (marca de vigilancia): no se recompra. */
+  /** v0.149: true si los tres TP están llenos (marca de vigilancia): no se recompra. */
   vigilancia_tp?: boolean;
   en_perdida: boolean | null;
   venta_parcial_con_ganancia: boolean | null;

@@ -111,7 +111,7 @@ export function resumenSimple(e: EntradaResumenSimple): { lineas: LineaResumen[]
   }
 
   if (e.recompra?.condicion?.vigilancia_tp === true) {
-    L.push({ titulo: 'Marca de vigilancia', texto: 'TP1, TP2 y TP3 de este trade tienen el mismo monto: está en MANTENER_BAJO_VIGILANCIA y las recompras están detenidas.' });
+    L.push({ titulo: 'Marca de vigilancia', texto: 'TP1, TP2 y TP3 de este trade están llenos: ya no hay más recompras (posición en vigilancia).' });
   }
   const c = e.recompra?.condicion;
   if (c && c.permitida !== null && c.vigilancia_tp !== true) {

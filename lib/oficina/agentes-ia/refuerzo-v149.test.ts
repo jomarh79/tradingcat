@@ -3,10 +3,10 @@ import { marcaVigilanciaTp, condicionRecompraPMP } from '../motor/recompra-pmp';
 import { resumenSimple } from '../resumen-simple';
 
 describe('v149 marca de vigilancia por TP iguales', () => {
-  it('solo los tres llenos, positivos e iguales', () => {
+  it('solo con los tres llenos y positivos (iguales o distintos)', () => {
     expect(marcaVigilanciaTp(['116.5', '116.5', '116.5'])).toBe(true);
-    expect(marcaVigilanciaTp(['116.5', '116.50', '116.5000'])).toBe(true);
-    expect(marcaVigilanciaTp(['116.5', '130', '150'])).toBe(false);
+    expect(marcaVigilanciaTp(['116.5', '130', '150'])).toBe(true);
+    expect(marcaVigilanciaTp(['116.5', '130', null])).toBe(false);
     expect(marcaVigilanciaTp(['116.5', '116.5', null])).toBe(false);
     expect(marcaVigilanciaTp(['0', '0', '0'])).toBe(false);
   });
