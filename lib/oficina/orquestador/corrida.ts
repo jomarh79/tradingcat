@@ -678,6 +678,9 @@ export async function ejecutarCorrida(
     ...(m.tesis_estado !== undefined ? { tesis_estado: m.tesis_estado } : {}),
     ...(portafolio === 'PMP' && tipo === 'recompra' && datos.limite_posicion !== undefined ? { limite_posicion: datos.limite_posicion } : {}),
     ...(portafolio === 'PMP' && tipo === 'recompra' && datos.condicion_recompra !== undefined ? { condicion_recompra: datos.condicion_recompra } : {}),
+    ...(portafolio === 'PMP' && tipo === 'posicion_abierta' && typeof datos.revision_pmp11 === 'object' && datos.revision_pmp11 !== null
+      && ['revisar_venta_100', 'mantener', 'no_evaluable'].includes(String((datos.revision_pmp11 as Record<string, unknown>)['resultado']))
+      ? { revision_pmp11: (datos.revision_pmp11 as { resultado: 'revisar_venta_100' | 'mantener' | 'no_evaluable' }).resultado } : {}),
     ...(momento !== undefined ? { momento } : {}),
     // v0.99: el filtro solo rige si quien llama aporta `calidad_empresa` (analisis-guardado siempre lo aporta; si la lectura falla llega con «sin datos», que no compra)
     ...((portafolio === 'PCP' || portafolio === 'PMP') && tipo === 'nueva_posicion' && datos.calidad_empresa !== undefined ? calidadParaMotor(datos.calidad_empresa) : {}),

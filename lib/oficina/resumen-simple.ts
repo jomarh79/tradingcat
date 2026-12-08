@@ -83,7 +83,7 @@ export function resumenSimple(e: EntradaResumenSimple): { lineas: LineaResumen[]
   const rv = e.revision;
   if (rv) {
     const texto = rv.resultado === 'revisar_venta_100'
-      ? `toca REVISAR LA VENTA DEL 100% (la decides tú, nunca es automática): ${rv.motivos.join('; ') || 'se cumple una condición de salida'}.`
+      ? `toca REVISAR LA VENTA DEL 100% (la decides tú, nunca es automática): ${rv.motivos.join('; ') || 'se cumple una condición de salida'}.${rv.deterioros < 2 ? ' No es urgente: la empresa no pierde fundamentales; si necesitas liquidez, es de las primeras candidatas a vender.' : ''}`
       : rv.resultado === 'mantener'
         ? `todo en orden: rinde ${rv.anualizado_pct ?? '—'}% al año (mínimo ${rv.minimo_pct}%) y la empresa no pierde fundamentales.`
         : `no se pudo concluir${rv.motivos.length > 0 ? `: ${rv.motivos.join('; ')}` : ''}${rv.sin_datos > 0 ? ` (${rv.sin_datos} de 4 revisiones de la empresa sin datos)` : ''}.`;

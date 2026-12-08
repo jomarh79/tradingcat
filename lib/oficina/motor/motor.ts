@@ -378,6 +378,13 @@ function decidirPosicion(e: EntradaMotor, integridad: Integridad): Resolucion {
       motivos: [...motivos, { nivel: 'tesis', codigo: 'TESIS', resultado: 'informativo', detalle: 'Tesis debilitada' }],
     };
   }
+  if (e.revision_pmp11 === 'revisar_venta_100') {
+    return {
+      decision: 'MANTENER_BAJO_VIGILANCIA', nivel: 'reglas', motivo_codigo: 'revision_semestral_pmp11',
+      detalle: 'La revisión semestral (PMP-11) marca rendimiento bajo el mínimo o pérdida de fundamentales: se mantiene, sin venta automática, y es candidata a vender primero si se necesita liquidez',
+      motivos: [...motivos, { nivel: 'reglas', codigo: 'REVISION_PMP11', resultado: 'informativo', detalle: 'Revisión semestral: revisar la venta del 100% (la decide el usuario)' }],
+    };
+  }
   return {
     decision: 'MANTENER', nivel: 'tesis', motivo_codigo: 'tesis_vigente',
     detalle: 'Tesis vigente y riesgos aceptables',

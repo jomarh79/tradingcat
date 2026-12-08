@@ -137,6 +137,8 @@ export interface EntradaMotor {
   limite_posicion?: { posicion_actual: string; portafolio_total: string; tope: string; posicion_despues: string; excede: boolean };
   /** v0.135: solo PMP + recompra. Condición para recomprar: trade en pérdida o ventas parciales previas con ganancia. Sin el dato la recompra queda NO_EVALUABLE. */
   condicion_recompra?: { en_perdida: boolean | null; venta_parcial_con_ganancia: boolean | null; permitida: boolean | null; detalle: string };
+  /** v0.148: solo PMP + posicion_abierta. Resultado de la revisión semestral PMP-11 hecha en la corrida. Con `revisar_venta_100` una posición que iba a quedar en MANTENER pasa a MANTENER_BAJO_VIGILANCIA (no vende; sirve para priorizar qué vender primero si se necesita liquidez). */
+  revision_pmp11?: 'revisar_venta_100' | 'mantener' | 'no_evaluable';
   /** v0.72: solo PMP + nueva_posicion. Salud financiera por código: ganancias y flujo de caja libre (obligatorios). */
   salud_financiera?: { resumen: 'solida' | 'aceptable' | 'mixta' | 'debil' | 'incompleta' | 'sin_datos'; texto: string };
   /** v0.73: solo PMP + nueva_posicion. Dividendo: PMP exige que pague; si paga, su rendimiento debe estar del lado verde (≥ promedio de 5 años). */

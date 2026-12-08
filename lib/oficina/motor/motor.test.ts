@@ -225,6 +225,20 @@ describe('M-05 a M-09: capital, momento y posiciones', () => {
   it('posición abierta sin novedades: MANTENER', () => {
     expect(decidir(posicion('PMP')).decision).toBe('MANTENER');
   });
+
+  it('v148: revisión semestral PMP-11 «revisar venta» pasa MANTENER a MANTENER_BAJO_VIGILANCIA sin vender', () => {
+    const s = decidir(posicion('PMP', { revision_pmp11: 'revisar_venta_100' }));
+    expect(s.decision).toBe('MANTENER_BAJO_VIGILANCIA');
+    expect(s.motivos.some((m) => m.codigo === 'REVISION_PMP11')).toBe(true);
+  });
+  it('v148: revisión «mantener» o «no_evaluable» deja MANTENER', () => {
+    expect(decidir(posicion('PMP', { revision_pmp11: 'mantener' })).decision).toBe('MANTENER');
+    expect(decidir(posicion('PMP', { revision_pmp11: 'no_evaluable' })).decision).toBe('MANTENER');
+  });
+  it('v148: la revisión no pisa una salida exigida por regla', () => {
+    const s = decidir(posicion('PMP', { revision_pmp11: 'revisar_venta_100', salida: { exigida: { decision: 'VENDER', regla: 'PMP-X', porcentaje: 100 } } }));
+    expect(s.decision).toBe('VENDER');
+  });
 });
 
 describe('M-10 a M-12: ruta determinista', () => {
