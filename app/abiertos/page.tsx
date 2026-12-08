@@ -759,7 +759,7 @@ const renderPrice = (trade: any, style: React.CSSProperties) =>
                   const ticker = encodeURIComponent(trade.ticker)
 
                   return (
-                    <tr key={trade.id} style={{ background: rowBackground(trade), borderBottom: '1px solid #0a0a0a', opacity: deletingId === trade.id ? 0.4 : 1 }}>
+                    <tr key={trade.id} className="fila-trade" style={{ background: rowBackground(trade), borderBottom: '1px solid #0a0a0a', opacity: deletingId === trade.id ? 0.4 : 1 }}>
 
                       {/* Fecha */}
                       <td style={{ ...tdStyle, color: '#555', fontSize: '0.65rem' }}>
@@ -856,7 +856,7 @@ const renderPrice = (trade: any, style: React.CSSProperties) =>
 
         <div style={{ marginTop: 8, fontSize: 9, color: '#333', textAlign: 'right', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 5 }}>
           <Paw size={9} color="#333" opacity={0.4} />
-          Precios desde cron · actualiza cada 3 min en horario de mercado
+          Precios desde cron · actualiza cada 3 min 
         </div>
       </div>
 
@@ -868,7 +868,11 @@ const renderPrice = (trade: any, style: React.CSSProperties) =>
         />
       )}
 
-      <style>{`@keyframes spin { from { transform: rotate(0deg) } to { transform: rotate(360deg) } }`}</style>
+      <style>{`
+        @keyframes spin { from { transform: rotate(0deg) } to { transform: rotate(360deg) } }
+        .fila-trade td { transition: background 0.15s; }
+        .fila-trade:hover td { background: rgba(0,191,255,0.10); box-shadow: inset 0 1px 0 rgba(0,191,255,0.25), inset 0 -1px 0 rgba(0,191,255,0.25); }
+      `}</style>
     </AppShell>
   )
 }
