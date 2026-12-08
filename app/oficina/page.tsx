@@ -74,6 +74,7 @@ interface Detalle {
   calidad_empresa?: { tamano: string | null; capitalizacion_millones: number | null; historial_anios: number | null; tamano_regla: { estado: string | null; texto: string | null }; historial_regla: { estado: string | null; texto: string | null }; fcf_consistente: { estado: string | null; texto: string | null; anios: { fy: string; valor: number }[]; positivos: number | null; ttm: number | null; metrica?: 'fcf' | 'utilidad_neta' }; autofinanciado: { estado: string | null; texto: string | null }; fuente_flujo?: string | null; avisos: string[] } | null
   salud_financiera?: { resumen: string | null; texto: string | null; financiera?: boolean; industria?: string | null; ganancias: { estado: string | null; ttm: number | null; anual: number | null; fy: string | null }; flujo_caja: { estado: string | null; ttm: number | null; anual: number | null; fy: string | null }; avisos: string[] } | null
   dividendo_pmp?: { estado: string | null; texto: string | null; rendimiento_actual: number | null; rendimiento_promedio: number | null; puntos: number | null; anios_cubiertos: number | null; ultimo_dividendo: { fecha: string | null; monto: number | null } | null } | null
+  revision_pmp11?: { resultado: string; motivos: string[]; anios: number | null; anualizado_pct: number | null; minimo_pct: number; deterioros: number; sin_datos: number; criterios: { codigo: string; estado: string; detalle: string }[]; avisos: string[] } | null
   valuacion?: { anios: number | null; pe_objetivo: number | null; origen_pe: string | null; eps: number | null; origen_eps: string | null; precio_objetivo: number | null; cierre: number | null; ganancia_total_pct: number | null; ganancia_anualizada_pct: number | null; fecha: string | null; motivo: string | null; avisos: string[]; per: { per_actual: number | null; per_promedio: number | null; puntos: number | null; relacion: string | null; motivo: string | null } | null } | null
   ficha_propuesta?: { propuesta: { apartado: string; texto: string; fuente: string }[]; no_propuestos: string[] } | null
 }
@@ -301,6 +302,7 @@ export default function OficinaPage() {
             per: d.valuacion?.per ? { actual: d.valuacion.per.per_actual, promedio: d.valuacion.per.per_promedio, relacion: d.valuacion.per.relacion } : null,
             ganancia_anualizada_pct: d.valuacion?.ganancia_anualizada_pct ?? null,
             salida: d.salida_pmp ? { hechas: d.salida_pmp.hechas, total: d.salida_pmp.total_salidas, siguiente: d.salida_pmp.siguiente, nivel: d.salida_pmp.nivel_siguiente, distancia: distanciaANivel(d.salida_pmp.precio_actual, d.salida_pmp.nivel_siguiente), exigida: d.salida_pmp.exigida ? `${d.salida_pmp.exigida.decision}${d.salida_pmp.exigida.porcentaje !== null ? ` ${d.salida_pmp.exigida.porcentaje}%` : ''}` : null } : null,
+            revision: d.revision_pmp11 ? { resultado: d.revision_pmp11.resultado, anualizado_pct: d.revision_pmp11.anualizado_pct, minimo_pct: d.revision_pmp11.minimo_pct, deterioros: d.revision_pmp11.deterioros, sin_datos: d.revision_pmp11.sin_datos, motivos: d.revision_pmp11.motivos } : null,
             proyeccion_motivo: d.valuacion && d.valuacion.ganancia_anualizada_pct === null ? (d.valuacion.motivo ?? 'faltan datos') : null,
             faltantes: [...d.datos_faltantes, ...d.datos_vencidos.map(x => `vencido: ${x}`)],
             motivos: d.motivos.map(m => `${m.codigo}: ${m.detalle}`),
@@ -309,7 +311,7 @@ export default function OficinaPage() {
           return (
             <Seccion titulo={`${d.corrida.ticker ?? ''} en palabras simples`}>
               {r.lineas.map((l, i) => (
-                <div key={i} style={{ fontSize: 13, marginBottom: 5, color: l.titulo === 'Resultado' ? colorDecision(d.corrida.decision) : '#ddd', fontWeight: l.titulo === 'Resultado' ? 700 : 400 }}>
+                <div key={i} style={{ fontSize: 13, marginBottom: 5, color: l.titulo === 'Resultado' ? colorDecision(d.corrida.decision) : l.titulo === 'Revisión semestral' && l.texto.startsWith('toca REVISAR') ? C.danger : '#ddd', fontWeight: l.titulo === 'Resultado' || (l.titulo === 'Revisión semestral' && l.texto.startsWith('toca REVISAR')) ? 700 : 400 }}>
                   <b>{l.titulo}:</b> {l.texto}
                 </div>
               ))}
@@ -513,6 +515,14 @@ export default function OficinaPage() {
               )
             })()}
             {d.recompra.faltantes.map((x, i) => <div key={i} style={{ fontSize: 11, color: C.warning, marginTop: 3 }}>• {x}</div>)}
+          </Seccion>
+        )}
+
+        {verTecnico && d.revision_pmp11 && (
+          <Seccion titulo="Revisión semestral PMP-11 (detalle)">
+            <div style={{ fontSize: 12 }}>Resultado: <b>{d.revision_pmp11.resultado.replace(/_/g, ' ')}</b> · fundamentales: {d.revision_pmp11.deterioros} de 4 deterioros, {d.revision_pmp11.sin_datos} sin datos (pierde con 2)</div>
+            {d.revision_pmp11.criterios.map((c, i) => <div key={i} style={{ fontSize: 11, color: c.estado === 'deterioro' ? C.danger : c.estado === 'no_evaluable' ? C.warning : '#999', marginTop: 3 }}>• {c.codigo.replace(/_/g, ' ')} · {c.estado.replace(/_/g, ' ')}: {c.detalle}</div>)}
+            {d.revision_pmp11.avisos.map((a, i) => <div key={'a' + i} style={{ fontSize: 10, color: '#666', marginTop: 2 }}>· {a}</div>)}
           </Seccion>
         )}
 

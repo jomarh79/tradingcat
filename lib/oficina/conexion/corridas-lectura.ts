@@ -176,6 +176,8 @@ export interface CorridaDetalle {
   ficha_propuesta: FichaPropuestaDetalle | null;
   /** v0.63: valuación por código de la corrida (PMP, posición nueva); null si la corrida no la calculó. */
   valuacion: ValuacionDetalle | null;
+  /** v147: revisión semestral PMP-11 hecha en la corrida (PMP con posición); null si la corrida no la trae. */
+  revision_pmp11: RevisionPmp11Detalle | null;
 }
 
 export type ResultadoLectura<T> = { ok: true; datos: T } | { ok: false; http: number; error: string };
@@ -368,6 +370,23 @@ export interface ValuacionDetalle {
 }
 
 /** Valuación por código guardada en las referencias de la corrida (v0.63). Solo lectura; lo que falte queda en null. */
+export interface RevisionPmp11Detalle {
+  resultado: string; motivos: string[]; anios: number | null; anualizado_pct: number | null; minimo_pct: number;
+  deterioros: number; sin_datos: number; criterios: { codigo: string; estado: string; detalle: string }[]; avisos: string[];
+}
+export function revisionPmp11De(ref: Record<string, unknown>): RevisionPmp11Detalle | null {
+  const x = ref['revision_pmp11'];
+  if (!esObj(x)) return null;
+  const f = esObj(x['fundamentales']) ? x['fundamentales'] : {};
+  const n = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  return {
+    resultado: txt(x['resultado']) ?? 'no_evaluable', motivos: arr(x['motivos']).map(textoCorto), anios: n(x['anios']), anualizado_pct: n(x['anualizado_pct']), minimo_pct: n(x['minimo_pct']) ?? 10,
+    deterioros: n(f['deterioros']) ?? 0, sin_datos: n(f['sin_datos']) ?? 0,
+    criterios: arr(f['criterios']).filter(esObj).map(c => ({ codigo: txt(c['codigo']) ?? '', estado: txt(c['estado']) ?? '', detalle: textoCorto(c['detalle']) })),
+    avisos: arr(x['avisos']).map(textoCorto),
+  };
+}
+
 export function valuacionDe(ref: Record<string, unknown>): ValuacionDetalle | null {
   const x = esObj(ref['valuacion_modelo']) ? ref['valuacion_modelo'] : ref['valuacion_informativa'];
   if (!esObj(x)) return null;
@@ -441,6 +460,7 @@ export async function detalleCorrida(cliente: ClienteLectura, corrida_id: unknow
       dividendo_pmp: dividendoPmpDe(ref),
       ficha_propuesta: fichaPropuestaDe(ref),
       valuacion: valuacionDe(ref),
+      revision_pmp11: revisionPmp11De(ref),
     },
   };
 }

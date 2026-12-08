@@ -47,3 +47,15 @@ describe('resumenSimple plan de salida', () => {
     expect(r.lineas.find(l => l.titulo === 'Plan de salida')?.texto).toContain('772');
   });
 });
+
+describe('resumenSimple revisión semestral', () => {
+  it('revisar venta 100%', () => {
+    const r = resumenSimple({ decision: 'MANTENER', tipo_evaluacion: 'posicion_abierta', revision: { resultado: 'revisar_venta_100', anualizado_pct: -5.27, minimo_pct: 10, deterioros: 0, sin_datos: 0, motivos: ['Rendimiento anualizado -5.27% por debajo de 10%'] } });
+    const t = r.lineas.find(l => l.titulo === 'Revisión semestral')!.texto;
+    expect(t).toContain('REVISAR LA VENTA DEL 100%'); expect(t).toContain('nunca es automática'); expect(t).toContain('-5.27%');
+  });
+  it('mantener y no evaluable', () => {
+    expect(resumenSimple({ decision: 'MANTENER', tipo_evaluacion: 'posicion_abierta', revision: { resultado: 'mantener', anualizado_pct: 19.5, minimo_pct: 10, deterioros: 0, sin_datos: 0, motivos: [] } }).lineas[0]!.texto).toContain('todo en orden: rinde 19.5%');
+    expect(resumenSimple({ decision: 'MANTENER', tipo_evaluacion: 'posicion_abierta', revision: { resultado: 'no_evaluable', anualizado_pct: 19.5, minimo_pct: 10, deterioros: 0, sin_datos: 3, motivos: ['Fundamentales no evaluables'] } }).lineas[0]!.texto).toContain('3 de 4 revisiones');
+  });
+});

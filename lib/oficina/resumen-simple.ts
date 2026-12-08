@@ -15,6 +15,8 @@ export interface EntradaResumenSimple {
   proyeccion_motivo?: string | null;
   /** Plan de salidas de PMP (posición abierta). */
   salida?: { hechas: number | null; total: number | null; siguiente: number | null; nivel: string | null; distancia: string | null; exigida: string | null } | null;
+  /** Revisión semestral PMP-11 calculada en la corrida (PMP con posición). */
+  revision?: { resultado: string; anualizado_pct: number | null; minimo_pct: number; deterioros: number; sin_datos: number; motivos: string[] } | null;
   faltantes?: string[];
   motivos?: string[];
 }
@@ -76,6 +78,16 @@ export function resumenSimple(e: EntradaResumenSimple): { lineas: LineaResumen[]
       : s.siguiente === null ? 'ya no quedan salidas por hacer'
       : `llevas ${s.hechas ?? 0} de ${s.total ?? '—'} salidas; la siguiente es en el precio ${s.nivel ?? 'sin nivel planeado'}${s.distancia ? ` (${s.distancia})` : ''}. Hoy no se cumple ninguna condición para salir.`;
     L.push({ titulo: 'Plan de salida', texto: plan });
+  }
+
+  const rv = e.revision;
+  if (rv) {
+    const texto = rv.resultado === 'revisar_venta_100'
+      ? `toca REVISAR LA VENTA DEL 100% (la decides tú, nunca es automática): ${rv.motivos.join('; ') || 'se cumple una condición de salida'}.`
+      : rv.resultado === 'mantener'
+        ? `todo en orden: rinde ${rv.anualizado_pct ?? '—'}% al año (mínimo ${rv.minimo_pct}%) y la empresa no pierde fundamentales.`
+        : `no se pudo concluir${rv.motivos.length > 0 ? `: ${rv.motivos.join('; ')}` : ''}${rv.sin_datos > 0 ? ` (${rv.sin_datos} de 4 revisiones de la empresa sin datos)` : ''}.`;
+    L.push({ titulo: 'Revisión semestral', texto });
   }
 
   let resultado: string | null = null;

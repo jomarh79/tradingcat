@@ -7,7 +7,9 @@ import { leer, obtenerDatosFundamental } from '../agentes-ia/datos-reales';
 import type { DepsDatosReales } from '../agentes-ia/datos-reales';
 import type { ItemDato } from '../agentes-ia/validar-fundamental';
 import { revisionSemestralPMP } from '../motor/revision-pmp';
-import type { ResultadoRevisionPMP } from '../motor/revision-pmp';
+import type { DatosFundamentalesPMP, ResultadoRevisionPMP } from '../motor/revision-pmp';
+import type { DatosReales } from '../agentes-ia/datos-reales';
+import type { ValuacionCorrida } from './valuacion-corrida';
 import { fechaDeVela } from './ficha-propuesta';
 import { velasDiariasCerradas } from './velas-cerradas';
 import { calcularValuacion, leerEntradaValuacion } from './valuacion-modelos';
@@ -22,6 +24,59 @@ import { datosFinnhubRevision } from './revision-pmp-finnhub';
 import type { DatosFinnhubRevision } from './revision-pmp-finnhub';
 
 const esObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+const datosVacios = (): DatosFundamentalesPMP => ({
+  ingresos_actual: null, ingresos_previo: null, margen_operativo_actual: null, margen_operativo_previo: null, deuda_total: null, deuda_total_previa: null,
+  fcf_trimestres: null, fcf_anuales: null, deterioro_activos: null, activos_totales: null,
+});
+
+/** Fundamentales de la revisión PMP-11 a partir de los datos ya leídos (Webull + Finnhub); Webull completa balance y flujo de caja anual solo donde Finnhub no trae el dato. */
+export async function fundamentalesParaRevision(deps: DepsDatosReales, ticker: string, datos: DatosReales, ahora: string): Promise<{ datos: DatosFundamentalesPMP; periodo: string | null; avisos: string[] }> {
+  const avisos: string[] = [...datos.avisos_obtencion];
+  let items: ItemDato[] = [];
+  const extra: DatosFinnhubRevision = datosFinnhubRevision(datos.finnhub_reportado, datos.finnhub_reportado_trimestral);
+  const inc = itemsDesdeIncomeStatement(datos.income_statement, { generado_en: ahora });
+  if (inc.ok) items = items.concat(inc.items); else avisos.push(...inc.errores);
+  const fin = itemsDesdeFinnhub({ reportado: datos.finnhub_reportado, reportado_trimestral: datos.finnhub_reportado_trimestral, metric: datos.finnhub_metric }, { generado_en: ahora });
+  if (fin.ok) items = items.concat(fin.items); else avisos.push(...fin.errores);
+  // v139: Webull completa balance y flujo de caja anual solo donde Finnhub no trae el dato (no pisa nada, no rellena con cero).
+  const simbolo = encodeURIComponent(ticker);
+  const cab = { Accept: 'application/json', Authorization: deps.authorization };
+  const [bal, flu] = await Promise.all([leer(deps, `${deps.origen}${RUTA_WEBULL_BALANCE}?symbol=${simbolo}`, cab), leer(deps, `${deps.origen}${RUTA_WEBULL_FLUJO}?symbol=${simbolo}`, cab)]);
+  if (!bal.ok) avisos.push(`Webull balance: no se pudo leer (${bal.motivo})`);
+  if (!flu.ok) avisos.push(`Webull flujo de caja: no se pudo leer (${flu.motivo})`);
+  const w = itemsRevisionDesdeWebull(bal.ok ? bal.json : null, flu.ok ? flu.json : null, items);
+  items = items.concat(w.items); avisos.push(...w.avisos);
+  const f = datosFundamentalesDeItems(items, extra);
+  avisos.push(...f.avisos);
+  return { datos: f.datos, periodo: f.periodo, avisos };
+}
+
+/** v147: resumen de la revisión PMP-11 que se guarda en la corrida de PMP con posición (abierta o recompra). Solo informativo: la venta nunca es automática y no cambia la decisión del Motor. */
+export interface RevisionPmp11Corrida {
+  resultado: ResultadoRevisionPMP['resultado'];
+  venta_automatica: false;
+  motivos: string[];
+  anios: number | null;
+  anualizado_pct: number | null;
+  minimo_pct: number;
+  fundamentales: { estado: string; deterioros: number; sin_datos: number; criterios: { codigo: string; estado: string; detalle: string }[] };
+  avisos: string[];
+}
+
+export async function revisionPmp11DeCorrida(deps: DepsDatosReales, ticker: string, datos: DatosReales, ahora: string, v: ValuacionCorrida | undefined): Promise<RevisionPmp11Corrida> {
+  const fr = await fundamentalesParaRevision(deps, ticker, datos, ahora);
+  const modelo = v?.modelo ?? null;
+  const r = revisionSemestralPMP({
+    valor_estimado: modelo?.precio_objetivo ?? null, cierre: v?.cierre ?? null, horizonte_meses: modelo !== null ? modelo.anios * 12 : undefined, fundamentales: fr.datos,
+  });
+  return {
+    resultado: r.resultado, venta_automatica: false, motivos: r.motivos.slice(0, 5).map(m => m.slice(0, 200)),
+    anios: modelo?.precio_objetivo != null ? modelo.anios : null, anualizado_pct: r.rendimiento.anualizado_pct, minimo_pct: 10,
+    fundamentales: { estado: r.fundamentales.estado, deterioros: r.fundamentales.deterioros, sin_datos: r.fundamentales.sin_datos, criterios: r.fundamentales.criterios.map(c => ({ codigo: c.codigo, estado: c.estado, detalle: c.detalle.slice(0, 200) })) },
+    avisos: fr.avisos.slice(0, 6).map(a => a.slice(0, 200)),
+  };
+}
 
 export interface ValuacionVigente { valor: number; fecha: string; horizonte_meses: number; fuente: string }
 
@@ -85,29 +140,15 @@ export async function ejecutarRevisionPmp(deps: DepsDatosReales, cliente: Client
     else avisos.push('Valor estimado tomado de ficha.valuacion_base (el modelo no se pudo calcular)');
   }
 
-  let items: ItemDato[] = [];
-  let extra: DatosFinnhubRevision | undefined;
+  let fundamentales: DatosFundamentalesPMP = datosVacios();
+  let periodo: string | null = null;
   const dr = await obtenerDatosFundamental(deps, ticker);
   if (!dr.ok) avisos.push(`No se pudieron leer los fundamentales: ${dr.error}`);
   else {
-    avisos.push(...dr.datos.avisos_obtencion);
-    extra = datosFinnhubRevision(dr.datos.finnhub_reportado, dr.datos.finnhub_reportado_trimestral);
-    const inc = itemsDesdeIncomeStatement(dr.datos.income_statement, { generado_en: ahora });
-    if (inc.ok) items = items.concat(inc.items); else avisos.push(...inc.errores);
-    const fin = itemsDesdeFinnhub({ reportado: dr.datos.finnhub_reportado, reportado_trimestral: dr.datos.finnhub_reportado_trimestral, metric: dr.datos.finnhub_metric }, { generado_en: ahora });
-    if (fin.ok) items = items.concat(fin.items); else avisos.push(...fin.errores);
-    // v139: Webull completa balance y flujo de caja anual solo donde Finnhub no trae el dato (no pisa nada, no rellena con cero).
-    const simbolo = encodeURIComponent(ticker);
-    const cab = { Accept: 'application/json', Authorization: deps.authorization };
-    const [bal, flu] = await Promise.all([leer(deps, `${deps.origen}${RUTA_WEBULL_BALANCE}?symbol=${simbolo}`, cab), leer(deps, `${deps.origen}${RUTA_WEBULL_FLUJO}?symbol=${simbolo}`, cab)]);
-    if (!bal.ok) avisos.push(`Webull balance: no se pudo leer (${bal.motivo})`);
-    if (!flu.ok) avisos.push(`Webull flujo de caja: no se pudo leer (${flu.motivo})`);
-    const w = itemsRevisionDesdeWebull(bal.ok ? bal.json : null, flu.ok ? flu.json : null, items);
-    items = items.concat(w.items); avisos.push(...w.avisos);
+    const fr = await fundamentalesParaRevision(deps, ticker, dr.datos, ahora);
+    fundamentales = fr.datos; periodo = fr.periodo; avisos.push(...fr.avisos);
   }
-  const f = datosFundamentalesDeItems(items, extra);
-  avisos.push(...f.avisos);
-
+  const f = { datos: fundamentales, periodo };
   const r = revisionSemestralPMP({ valor_estimado: valuacion?.valor ?? null, cierre: cierre?.valor ?? null, horizonte_meses: valuacion?.horizonte_meses, fundamentales: f.datos });
   // Historial: solo con `guardar` y si el ticker tiene UN expediente PMP (no se crea nada). Si la base no deja escribir, se dice.
   let guardada = false; let guardada_motivo: string | null = null; let proxima: string | null = null;

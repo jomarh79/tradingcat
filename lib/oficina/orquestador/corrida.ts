@@ -229,6 +229,8 @@ export interface DatosCongelados {
   valuacion_modelo?: unknown;
   /** v142: valuación solo informativa (PMP con posición abierta): se guarda en referencias, no la ve el Auditor. */
   valuacion_informativa?: unknown;
+  /** v147: revisión semestral PMP-11 calculada en la corrida (solo informativa). */
+  revision_pmp11?: unknown;
   /** v0.71: ganancias y flujo de caja libre del ticker (solo PCP); informativo, no entra al Motor. */
   salud_financiera?: unknown;
   /** v0.73: dividendo de PMP (paga / lado verde o rojo contra el promedio de 5 años). Lo usa el Motor solo en PMP + nueva_posicion. */
@@ -725,6 +727,7 @@ export async function ejecutarCorrida(
     ...((portafolio === 'PCP' || portafolio === 'PMP' || (portafolio === 'PLP' && tipo === 'posicion_abierta')) && typeof preguntas_negocio_listas === 'object' && preguntas_negocio_listas !== null ? { preguntas_negocio: preguntas_negocio_listas } : {}),
     // v0.63: el cálculo de valuación por código (P/E, EPS, precio objetivo, ganancia anualizada) queda en la corrida para poder verlo y cotejarlo en /oficina
     ...(typeof datos.valuacion_modelo === 'object' && datos.valuacion_modelo !== null ? { valuacion_modelo: datos.valuacion_modelo } : {}),
+    ...(typeof datos.revision_pmp11 === 'object' && datos.revision_pmp11 !== null ? { revision_pmp11: datos.revision_pmp11 } : {}),
     ...(typeof datos.valuacion_informativa === 'object' && datos.valuacion_informativa !== null ? { valuacion_informativa: datos.valuacion_informativa } : {}),
     // v0.36: borrador de la ficha de PMP-09 (no cuenta hasta que el usuario lo apruebe); se arma solo con velas y watchlist ya leídas
     ...(portafolio === 'PMP' ? { ficha_propuesta: proponerFichaPmp({ ticker: sol.ticker, hoy: fechaEnZona(new Date(iniciada_at), ZONA_OFICINA), velas: datos.velas?.diarias ?? null, watchlist: datos.watchlist ?? null, extra: datos.ficha_datos ?? null, rol_expediente: datos.rol_expediente ?? null, ahora: iniciada_at }) } : {}),
