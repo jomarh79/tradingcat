@@ -235,6 +235,11 @@ describe('M-05 a M-09: capital, momento y posiciones', () => {
     expect(decidir(posicion('PMP', { revision_pmp11: 'mantener' })).decision).toBe('MANTENER');
     expect(decidir(posicion('PMP', { revision_pmp11: 'no_evaluable' })).decision).toBe('MANTENER');
   });
+  it('v149: TP1=TP2=TP3 (marca de vigilancia) detiene la recompra de PMP aunque el trade vaya en pérdida', () => {
+    const s = decidir(nuevaPosicion({ tipo_evaluacion: 'recompra', condicion_recompra: { vigilancia_tp: true, en_perdida: true, venta_parcial_con_ganancia: false, permitida: true, detalle: 'x' }, limite_posicion: { posicion_actual: '0.00', portafolio_total: '100.00', tope: '10.00', posicion_despues: '10.00', excede: false } }));
+    expect(s.decision).toBe('NO_RECOMPRAR');
+    expect(s.motivos.some((m) => m.codigo === 'VIGILANCIA_TP')).toBe(true);
+  });
   it('v148: la revisión no pisa una salida exigida por regla', () => {
     const s = decidir(posicion('PMP', { revision_pmp11: 'revisar_venta_100', salida: { exigida: { decision: 'VENDER', regla: 'PMP-X', porcentaje: 100 } } }));
     expect(s.decision).toBe('VENDER');

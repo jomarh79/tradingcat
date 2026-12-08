@@ -153,6 +153,15 @@ function decidirEntrada(e: EntradaMotor, recompra: boolean): Resolucion {
       ? 'Sin límites de riesgo registrados: se reporta como informativo, no bloquea' : 'Efectivo suficiente',
   });
 
+  // Nivel 1a (v0.149, solo PMP + recompra): marca de vigilancia = TP1, TP2 y TP3 con el mismo monto → se detienen las recompras.
+  if (e.portafolio_codigo === 'PMP' && recompra && e.condicion_recompra?.vigilancia_tp === true) {
+    return {
+      decision: negativa, nivel: 'reglas', motivo_codigo: 'recompra_detenida_vigilancia_tp',
+      detalle: 'TP1, TP2 y TP3 del trade tienen el mismo monto: la posición está marcada en MANTENER_BAJO_VIGILANCIA y no se recompra',
+      motivos: [...motivos, { nivel: 'reglas', codigo: 'VIGILANCIA_TP', resultado: 'incumple', detalle: 'TP1 = TP2 = TP3: recompras detenidas' }],
+    };
+  }
+
   // Nivel 1b (v0.135, solo PMP + recompra): se recompra solo si el trade va en pérdida o, con ganancia, si ya hubo ventas parciales con ganancia.
   if (e.portafolio_codigo === 'PMP' && recompra) {
     const c = e.condicion_recompra;

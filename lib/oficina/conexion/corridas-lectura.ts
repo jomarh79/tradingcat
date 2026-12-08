@@ -87,7 +87,7 @@ export interface RecompraDetalle {
   senales_cumplidas: string[];
   faltantes: string[];
   /** v136: regla de recompra de PMP (en pérdida o con venta parcial con ganancia); null si la corrida no la guardó. */
-  condicion: { permitida: boolean | null; en_perdida: boolean | null; venta_parcial_con_ganancia: boolean | null; detalle: string } | null;
+  condicion: { permitida: boolean | null; en_perdida: boolean | null; venta_parcial_con_ganancia: boolean | null; vigilancia_tp: boolean; detalle: string } | null;
 }
 /** v0.92: comparación con los competidores (referencias.comparacion_pares), tal como la calculó el código. */
 export interface ComparacionParesDetalle {
@@ -293,7 +293,7 @@ export function recompraDe(ref: Record<string, unknown>): RecompraDetalle | null
       const c = ref['condicion_recompra_pmp'];
       if (!esObj(c)) return null;
       const b = (v: unknown): boolean | null => (typeof v === 'boolean' ? v : null);
-      return { permitida: b(c['permitida']), en_perdida: b(c['en_perdida']), venta_parcial_con_ganancia: b(c['venta_parcial_con_ganancia']), detalle: textoCorto(c['detalle']) };
+      return { vigilancia_tp: c['vigilancia_tp'] === true, permitida: b(c['permitida']), en_perdida: b(c['en_perdida']), venta_parcial_con_ganancia: b(c['venta_parcial_con_ganancia']), detalle: textoCorto(c['detalle']) };
     })(),
   };
 }

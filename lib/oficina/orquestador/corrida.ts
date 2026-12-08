@@ -712,7 +712,7 @@ export async function ejecutarCorrida(
     ...(datos.comparacion_pares !== undefined && datos.comparacion_pares !== null ? { comparacion_pares: datos.comparacion_pares } : {}),
     ...(datos.riesgo_pais !== undefined && datos.riesgo_pais !== null ? { riesgo_pais: datos.riesgo_pais } : {}),
     ...(recompra_pmp !== null ? { [portafolio === 'PLP' ? 'recompra_plp' : 'recompra_pmp']: recompra_pmp } : {}),
-    ...(portafolio === 'PMP' && tipo === 'recompra' && datos.condicion_recompra !== undefined && datos.condicion_recompra !== null ? { condicion_recompra_pmp: datos.condicion_recompra } : {}),
+    ...(portafolio === 'PMP' && (tipo === 'recompra' || tipo === 'posicion_abierta') && datos.condicion_recompra !== undefined && datos.condicion_recompra !== null ? { condicion_recompra_pmp: datos.condicion_recompra } : {}),
     ...(portafolio === 'PMP' && typeof datos.dividendo_pmp === 'object' && datos.dividendo_pmp !== null ? { dividendo_pmp: datos.dividendo_pmp } : {}),
     // v0.70: señales de la entrada de PCP (apertura) con su fuerza informativa; solo lectura para /oficina y el correo
     // v0.80: igual en la recompra de PCP (detonante recompra_pcp: RSI, Koncorde, Mogalef inferior, nivel pasado; sin MACD)

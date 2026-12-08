@@ -7,7 +7,7 @@ export interface EntradaResumenSimple {
   fundamental?: { veredicto: string | null; puntaje: number | null } | null;
   salud_resumen?: string | null;
   dividendo?: { estado: string | null; actual: number | null; promedio: number | null } | null;
-  recompra?: { disparada: boolean; senales: string[]; condicion?: { permitida: boolean | null; en_perdida: boolean | null } | null } | null;
+  recompra?: { disparada: boolean; senales: string[]; condicion?: { permitida: boolean | null; en_perdida: boolean | null; vigilancia_tp?: boolean } | null } | null;
   per?: { actual: number | null; promedio: number | null; relacion: string | null } | null;
   ganancia_anualizada_pct?: number | null;
   minimo_anualizado_pct?: number;
@@ -110,8 +110,11 @@ export function resumenSimple(e: EntradaResumenSimple): { lineas: LineaResumen[]
     }
   }
 
+  if (e.recompra?.condicion?.vigilancia_tp === true) {
+    L.push({ titulo: 'Marca de vigilancia', texto: 'TP1, TP2 y TP3 de este trade tienen el mismo monto: está en MANTENER_BAJO_VIGILANCIA y las recompras están detenidas.' });
+  }
   const c = e.recompra?.condicion;
-  if (c && c.permitida !== null) {
+  if (c && c.permitida !== null && c.vigilancia_tp !== true) {
     const frenos = e.decision === 'ESPERAR' && (p?.relacion === 'por_encima' || (g != null && g < minimo));
     L.push({ titulo: 'Tu regla', texto: c.permitida
       ? `${c.en_perdida ? 'como el trade va perdiendo, recomprar está permitido' : 'como ya vendiste una parte con ganancia, recomprar está permitido'}${frenos ? '. Pero la valuación sigue frenando la compra.' : '.'}`

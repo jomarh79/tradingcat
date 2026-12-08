@@ -69,7 +69,16 @@ export function evaluarRecompraPMP(e: EntradaRecompraPMP): ResultadoRecompraPMP 
 /** v0.135 (decisión de Jaime, 4-dic): una recompra de PMP solo se permite si el trade va en PÉRDIDA (el cierre está bajo el costo promedio de lo que queda, con las recompras)
  *  o si, aun con ganancia, ya hubo ventas parciales con ganancia (ganancia realizada del trade > 0, como en NVDA). Sin ventas parciales con ganancia y sin pérdida no se recompra.
  *  `null` = no se pudo medir (nunca se supone); la Valuación y demás reglas siguen aplicando aparte. */
+/** v0.149: marca manual de Jaime: TP1, TP2 y TP3 del trade con el MISMO monto (los tres llenos, positivos e iguales) = posición en MANTENER_BAJO_VIGILANCIA; detiene las recompras. */
+export function marcaVigilanciaTp(tp: readonly [string | null, string | null, string | null]): boolean {
+  if (tp.some(x => x === null)) return false;
+  const [a, b, c] = tp.map(x => dec(x as string)) as [bigint, bigint, bigint];
+  return a > BigInt(0) && a === b && b === c;
+}
+
 export interface CondicionRecompraPMP {
+  /** v0.149: true si TP1=TP2=TP3 (marca de vigilancia): no se recompra. */
+  vigilancia_tp?: boolean;
   en_perdida: boolean | null;
   venta_parcial_con_ganancia: boolean | null;
   /** true = se permite recomprar; false = no; null = no evaluable. */
@@ -77,7 +86,7 @@ export interface CondicionRecompraPMP {
   detalle: string;
 }
 
-export function condicionRecompraPMP(e: { cantidad: string | null; invertido: string | null; cierre: string | null; ganancia_realizada: string | null }): CondicionRecompraPMP {
+export function condicionRecompraPMP(e: { cantidad: string | null; invertido: string | null; cierre: string | null; ganancia_realizada: string | null; tp?: readonly [string | null, string | null, string | null] }): CondicionRecompraPMP {
   let en_perdida: boolean | null = null;
   let valorTxt = '';
   if (e.cantidad !== null && e.invertido !== null && e.cierre !== null) {
@@ -98,5 +107,6 @@ export function condicionRecompraPMP(e: { cantidad: string | null; invertido: st
     en_perdida === null ? 'no se pudo medir si el trade va en pérdida' : en_perdida ? `el trade va en pérdida (${valorTxt})` : `el trade no va en pérdida (${valorTxt})`,
     venta_parcial_con_ganancia === null ? 'no se pudo leer la ganancia realizada' : venta_parcial_con_ganancia ? `ya hay ventas parciales con ganancia (${texto(realizada as bigint)} USD realizados)` : 'no hay ventas parciales con ganancia',
   ];
-  return { en_perdida, venta_parcial_con_ganancia, permitida, detalle: partes.join('; ') };
+  const vigilancia_tp = e.tp !== undefined && marcaVigilanciaTp(e.tp);
+  return { vigilancia_tp, en_perdida, venta_parcial_con_ganancia, permitida, detalle: partes.join('; ') };
 }

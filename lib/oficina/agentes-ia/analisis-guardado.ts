@@ -292,7 +292,7 @@ export async function ejecutarAnalisisGuardado(cliente: ClienteGuardado, deps: D
   }
   // v0.135: recompra de PMP solo si el trade va en pérdida o ya hubo ventas parciales con ganancia (costo promedio de lo que queda vs cierre; ganancia realizada del trade).
   let condicion_recompra: Awaited<ReturnType<typeof calcularCondicionRecompraPmp>> | undefined;
-  if (portafolio === 'PMP' && es_recompra) {
+  if (portafolio === 'PMP' && (es_recompra || posicion_existe)) {   // v0.149: también en posición abierta, para ver la marca de vigilancia (TP iguales)
     const tid = pos.filas[0]?.['trade_id'];
     const cerr = velas.ok ? velasDiariasCerradas(velas.velas.diarias, ahora) : [];
     const ult = cerr[cerr.length - 1];

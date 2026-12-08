@@ -5,7 +5,7 @@ import { condicionRecompraPMP } from '../motor/recompra-pmp';
 import type { CondicionRecompraPMP } from '../motor/recompra-pmp';
 import type { LectorFilas } from './limite-posicion-pmp';
 
-export const COLUMNAS_CONDICION_RECOMPRA = 'id,quantity,total_invested,realized_pnl';
+export const COLUMNAS_CONDICION_RECOMPRA = 'id,quantity,total_invested,realized_pnl,take_profit_1,take_profit_2,take_profit_3';
 
 const texto = (v: unknown): string | null => {
   const d = aDec(typeof v === 'number' ? String(v) : v);
@@ -21,6 +21,6 @@ export async function calcularCondicionRecompraPmp(
   const f = tr.filas[0]!;
   return {
     ok: true,
-    condicion: condicionRecompraPMP({ cantidad: texto(f['quantity']), invertido: texto(f['total_invested']), cierre: o.cierre, ganancia_realizada: texto(f['realized_pnl']) }),
+    condicion: condicionRecompraPMP({ cantidad: texto(f['quantity']), invertido: texto(f['total_invested']), cierre: o.cierre, ganancia_realizada: texto(f['realized_pnl']), tp: [texto(f['take_profit_1']), texto(f['take_profit_2']), texto(f['take_profit_3'])] }),
   };
 }
