@@ -6,7 +6,6 @@ import { authedFetch } from '@/lib/authed-fetch'
 import AppShell from '../AppShell'
 import { FaSync, FaSearch, FaSpinner, FaTimes } from 'react-icons/fa'
 import { Briefcase } from 'lucide-react'
-import RevisionPmp from './RevisionPmp'
 import TablaComparacionPares from './TablaComparacionPares'
 import { resumenSimple } from '@/lib/oficina/resumen-simple'
 
@@ -594,7 +593,6 @@ export default function OficinaPage() {
           </div>
         </div>
 
-        <RevisionPmp />
 
         {/* ── FILTRO ── */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
