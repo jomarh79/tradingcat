@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { iconoDeDecision, iconosPorTicker, portafolioSinIconos } from './icono-decision';
+import { iconoDeDecision, iconosPorTicker, portafolioSinIconos, iconoWatchlist } from './icono-decision';
 
 describe('icono-decision', () => {
   it('mapea decisiones', () => {
@@ -45,5 +45,16 @@ describe('icono-decision', () => {
       { ticker: 'GS', decision: 'ESPERAR', iniciada_at: '2026-12-09T15:34', tipo_evaluacion: 'nueva_posicion' },
     ]);
     expect(r.GS).toBeUndefined();
+  });
+  it('watchlist: solo COMPRAR verde, ESPERAR amarillo y NO_COMPRAR tacha', () => {
+    expect(iconoWatchlist('COMPRAR')).toBe('check_verde');
+    expect(iconoWatchlist('ESPERAR')).toBe('check_amarillo');
+    expect(iconoWatchlist('NO_COMPRAR')).toBe('tacha');
+    expect(iconoWatchlist('NO_EVALUABLE')).toBeNull();
+    const r = iconosPorTicker([
+      { ticker: 'GS', decision: 'NO_COMPRAR', iniciada_at: '2026-11-26' },
+      { ticker: 'GS', decision: 'ESPERAR', iniciada_at: '2026-12-09' },
+    ], 'watchlist');
+    expect(r.GS!.icono).toBe('check_amarillo');
   });
 });

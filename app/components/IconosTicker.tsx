@@ -55,7 +55,7 @@ export default function IconosTicker({ ticker, trade, portafolio, corrida }: {
   return (
     <>
       {d && (
-        <button type="button" onClick={abrir} title={`Última corrida: ${d.titulo} (clic para ver el resultado)`} aria-label={`Última corrida: ${d.titulo}`}
+        <button type="button" onClick={abrir} title={`Última corrida: ${corrida!.decision.replace(/_/g, ' ')} (clic para ver el resultado)`} aria-label={`Última corrida: ${corrida!.decision.replace(/_/g, ' ')}`}
           style={{ ...caja, color: d.color, background: 'none', border: 'none', padding: 2, cursor: 'pointer' }}>
           <d.Icono size={12} strokeWidth={3} />
         </button>

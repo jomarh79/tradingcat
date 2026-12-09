@@ -1,10 +1,10 @@
 'use client'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '@/lib/supabase'
-import { iconosPorTicker, type IconoCorrida } from '@/lib/oficina/icono-decision'
+import { iconosPorTicker, type IconoCorrida, type ModoIconos } from '@/lib/oficina/icono-decision'
 
 // Icono de la última corrida de cada ticker (solo lectura, con la sesión del usuario). `recargar()` se llama al terminar una corrida nueva.
-export function useIconosCorridas(tickers: string[]) {
+export function useIconosCorridas(tickers: string[], modo: ModoIconos = 'abiertos') {
   const [iconos, setIconos] = useState<Record<string, IconoCorrida>>({})
   const [tick, setTick] = useState(0)
   const clave = useMemo(() => Array.from(new Set(tickers.map(t => String(t).toUpperCase()))).sort().join(','), [tickers])
@@ -16,10 +16,10 @@ export function useIconosCorridas(tickers: string[]) {
         .select('ticker,decision,iniciada_at,corrida_id,portafolio_codigo,tipo_evaluacion').in('ticker', clave.split(','))
         .not('decision', 'is', null).order('iniciada_at', { ascending: false }).limit(2000)
       if (!vivo || error) return
-      setIconos(iconosPorTicker((data || []) as any[]))
+      setIconos(iconosPorTicker((data || []) as any[], modo))
     })()
     return () => { vivo = false }
-  }, [clave, tick])
+  }, [clave, tick, modo])
   const recargar = useCallback(() => setTick(t => t + 1), [])
   return { iconos, recargar }
 }

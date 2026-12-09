@@ -546,7 +546,7 @@ export default function WatchlistIAPage() {
 
   // Icono de la última corrida junto al ticker (se repinta al terminar una corrida desde la fila)
   const tickersLista = useMemo(() => list.map(i => i.ticker), [list])
-  const { iconos, recargar: recargarIconos } = useIconosCorridas(tickersLista)
+  const { iconos, recargar: recargarIconos } = useIconosCorridas(tickersLista, 'watchlist')
 
   const enWatchlist  = useMemo(() => new Set(list.map(i => i.ticker.toUpperCase())), [list])
   const staleTickers = enrichedList.filter(i => i.stale).length
