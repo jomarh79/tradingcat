@@ -26,3 +26,9 @@ export function iconosPorTicker(filas: { ticker: string | null; decision: string
   }
   return out;
 }
+
+/** Portafolios sin corridas (ETF, semilla, spin off): en Trades abiertos no llevan ningún icono. */
+export function portafolioSinIconos(nombre: string | null | undefined): boolean {
+  const p = (nombre ?? '').toLowerCase();
+  return /etf|semilla|spin/.test(p);
+}

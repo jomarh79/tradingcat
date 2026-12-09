@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { iconoDeDecision, iconosPorTicker } from './icono-decision';
+import { iconoDeDecision, iconosPorTicker, portafolioSinIconos } from './icono-decision';
 
 describe('icono-decision', () => {
   it('mapea decisiones', () => {
@@ -22,5 +22,12 @@ describe('icono-decision', () => {
     expect(r.ABT!.icono).toBe('triangulo');
     expect(r.ABT!.corrida_id).toBe('c5');
     expect(r.CAT!.icono).toBe('candado');
+  });
+  it('ETF, semilla y spin off no llevan icono', () => {
+    expect(portafolioSinIconos('ETF')).toBe(true);
+    expect(portafolioSinIconos('Semilla')).toBe(true);
+    expect(portafolioSinIconos('Spin Off')).toBe(true);
+    expect(portafolioSinIconos('PMP')).toBe(false);
+    expect(portafolioSinIconos(undefined)).toBe(false);
   });
 });

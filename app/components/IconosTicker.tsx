@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Lock, Check, TriangleAlert, X } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { mostrarSinRecompras } from '@/lib/oficina/marca-sin-recompras'
-import type { IconoCorrida, IconoDecision } from '@/lib/oficina/icono-decision'
+import { portafolioSinIconos, type IconoCorrida, type IconoDecision } from '@/lib/oficina/icono-decision'
 import { resumenDeDetalle } from '@/lib/oficina/resumen-desde-detalle'
 import type { CorridaDetalle } from '@/lib/oficina/conexion/corridas-lectura'
 
@@ -29,6 +29,7 @@ export default function IconosTicker({ ticker, trade, portafolio, corrida }: {
   const [cargando, setCargando] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  if (portafolioSinIconos(portafolio)) return null
   const sinRecompras = mostrarSinRecompras(trade, portafolio)
   const d = corrida ? INFO[corrida.icono] : null
 
