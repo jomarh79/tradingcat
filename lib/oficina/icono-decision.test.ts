@@ -30,4 +30,12 @@ describe('icono-decision', () => {
     expect(portafolioSinIconos('PMP')).toBe(false);
     expect(portafolioSinIconos(undefined)).toBe(false);
   });
+  it('ignora corridas de ETF y aportes', () => {
+    const r = iconosPorTicker([
+      { ticker: 'XLK', decision: 'NO_COMPRAR', iniciada_at: '2026-10-29', portafolio_codigo: 'ETF', tipo_evaluacion: 'aporte_periodico' },
+      { ticker: 'XLY', decision: 'NO_COMPRAR', iniciada_at: '2026-10-29', portafolio_codigo: null, tipo_evaluacion: 'aporte_periodico' },
+    ]);
+    expect(r.XLK).toBeUndefined();
+    expect(r.XLY).toBeUndefined();
+  });
 });

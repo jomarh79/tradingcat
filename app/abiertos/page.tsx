@@ -212,7 +212,7 @@ export default function TradesAbiertosPage() {
     let vivo = true
     ;(async () => {
       const { data, error } = await supabase.from('oficina_corridas_historial')
-        .select('ticker,decision,iniciada_at,corrida_id').in('ticker', tickersKey.split(','))
+        .select('ticker,decision,iniciada_at,corrida_id,portafolio_codigo,tipo_evaluacion').in('ticker', tickersKey.split(','))
         .not('decision', 'is', null).order('iniciada_at', { ascending: false }).limit(2000)
       if (!vivo || error) return
       setIconos(iconosPorTicker((data || []) as any[]))
