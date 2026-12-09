@@ -219,3 +219,32 @@ describe('v0.112: bancos — la pregunta 3 se mide con la utilidad neta', () => 
     expect(evaluarCalidadEmpresa({ perfil: perfil(600_000), finnhub_reportado: cincoBuenos, fcf_ttm: 5, industria: 'Technology', ahora: AHORA }).fcf_consistente.metrica).toBe('fcf');
   });
 });
+
+describe('v160: REIT (flujo operativo en la pregunta 3) y eléctricas (pregunta 4 no aplica)', () => {
+  const filaO = (fiscalYear: number, cfo: number, capex: number) => ({ fiscalYear, cfo, fcf: cfo + capex, netStockIssRet: 2e9, netDebtIssRet: 3e9, cff: 5e9 });
+  const o = { success: true, annual: [filaO(2021, 1.9e9, -6.9e9), filaO(2022, 2.2e9, -8.6e9), filaO(2023, 3.0e9, -8.2e9), filaO(2024, 3.6e9, -3.4e9), filaO(2025, 4.0e9, -4.8e9)] };
+  it('O: con flujo de caja libre negativo en 4 de 5 años, el REIT cumple con el flujo operativo', () => {
+    const c = evaluarCalidadEmpresa({ ticker: 'O', perfil: perfil(56_000), webull_cash_flow: o, fcf_ttm: -1e9, industria: 'Real Estate', ahora: AHORA });
+    expect(c.fcf_consistente.metrica).toBe('flujo_operativo');
+    expect(c.fcf_consistente.estado).toBe('cumple');
+    expect(c.fcf_consistente.positivos).toBe(5);
+    expect(c.fcf_consistente.texto).toContain('flujo operativo');
+    expect(c.autofinanciado.estado).toBe('no_aplica');
+  });
+  it('un REIT con flujo operativo negativo sigue incumpliendo', () => {
+    const malo = { success: true, annual: [filaO(2021, -1e9, -1e9), filaO(2022, -1e9, -1e9), filaO(2023, 1e9, -1e9), filaO(2024, -1e9, -1e9), filaO(2025, -1e9, -1e9)] };
+    expect(evaluarCalidadEmpresa({ ticker: 'O', perfil: perfil(56_000), webull_cash_flow: malo, fcf_ttm: null, industria: 'Real Estate', ahora: AHORA }).fcf_consistente.estado).toBe('incumple');
+  });
+  it('NEE: eléctrica con deuda creciente = pregunta 4 no aplica; la 3 sigue con el flujo de caja libre', () => {
+    const f = (fy: number, fcf: number, debt: number) => ({ fiscalYear: fy, cfo: fcf + 1e10, fcf, netStockIssRet: 0, netDebtIssRet: debt, cff: debt });
+    const nee = { success: true, annual: [f(2021, 5e8, 8e9), f(2022, -1.5e9, 4e9), f(2023, 1.75e9, 6e9), f(2024, 4.75e9, 11e9), f(2025, 3.2e9, 17e9)] };
+    const c = evaluarCalidadEmpresa({ ticker: 'NEE', perfil: perfil(150_000), webull_cash_flow: nee, fcf_ttm: 3e9, industria: 'Utilities', ahora: AHORA });
+    expect(c.autofinanciado.estado).toBe('no_aplica');
+    expect(c.fcf_consistente.metrica).toBe('fcf');
+  });
+  it('una empresa que no es eléctrica con la misma deuda sigue en advertencia', () => {
+    const f = (fy: number, fcf: number, debt: number) => ({ fiscalYear: fy, cfo: fcf + 1e10, fcf, netStockIssRet: 0, netDebtIssRet: debt, cff: debt });
+    const x = { success: true, annual: [f(2021, 5e8, 8e9), f(2022, 1e9, 4e9), f(2023, 1.75e9, 6e9), f(2024, 4.75e9, 11e9), f(2025, 3.2e9, 17e9)] };
+    expect(evaluarCalidadEmpresa({ ticker: 'XYZ', perfil: perfil(150_000), webull_cash_flow: x, fcf_ttm: 3e9, industria: 'Technology', ahora: AHORA }).autofinanciado.estado).toBe('advertencia');
+  });
+});

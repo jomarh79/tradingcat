@@ -32,7 +32,7 @@ export interface CalidadEmpresa {
   historial_anios: number | null;
   historial_regla: ReglaCalidad;
   /** Pregunta 3. */
-  fcf_consistente: ReglaCalidad & { anios: { fy: string; valor: number }[]; positivos: number; ttm: number | null; metrica: 'fcf' | 'utilidad_neta' };
+  fcf_consistente: ReglaCalidad & { anios: { fy: string; valor: number }[]; positivos: number; ttm: number | null; metrica: 'fcf' | 'utilidad_neta' | 'flujo_operativo' };
   /** Pregunta 4. */
   autofinanciado: ReglaCalidad;
   /** De dónde salieron los años de flujo de caja. */
@@ -72,6 +72,12 @@ export function esReit(ticker: string | null | undefined, industria: string | nu
   return (ticker != null && REIT_POR_TICKER.has(ticker.toUpperCase())) || REIT_RE.test(industria ?? '') || (industrias_webull ?? []).some(x => REIT_RE.test(x));
 }
 
+/** v160 (decisión de Jaime, 9-dic; caso NEE): las eléctricas financian sus plantas y redes con deuda de forma estructural (los reguladores se la recuperan en tarifas); la pregunta 4 no les aplica, igual que a los REIT. */
+const ELECTRICA_RE = /\butilit/i;
+export function esElectrica(industria: string | null | undefined, industrias_webull?: string[]): boolean {
+  return ELECTRICA_RE.test(industria ?? '') || (industrias_webull ?? []).some(x => ELECTRICA_RE.test(x));
+}
+
 interface EntradaCalidad {
   ticker?: string;
   /** v0.112: estado de resultados de Webull ({annual:[{fiscalYear,netIncome}], ttm:{netIncome}}): en bancos la pregunta 3 se mide con la utilidad neta. */
@@ -96,6 +102,7 @@ export function evaluarCalidadEmpresa(e: EntradaCalidad): CalidadEmpresa {
   const p = objeto(e.perfil);
   const financiera = esIndustriaFinanciera(e.industria ?? null);
   const reit = esReit(e.ticker, e.industria, e.industrias_webull);
+  const electrica = !reit && !financiera && esElectrica(e.industria, e.industrias_webull);
 
   // Tamaño
   const cap = p === null ? null : num(p['marketCapitalization']);
@@ -118,6 +125,7 @@ export function evaluarCalidadEmpresa(e: EntradaCalidad): CalidadEmpresa {
   // si Webull no trae años, el de Finnhub (operativo − pagos de propiedad, planta y equipo; financiamiento neto total). NO se mezclan: los años fiscales se numeran distinto.
   const fcf: { fy: string; valor: number }[] = [];
   const financiamiento: Record<string, number> = {};
+  const operativo: { fy: string; valor: number }[] = [];
   let fuente_flujo: CalidadEmpresa['fuente_flujo'] = null;
   const wb = objeto(e.webull_cash_flow);
   const filasWb = (Array.isArray(wb?.['annual']) ? (wb!['annual'] as unknown[]) : []).map(objeto).filter((x): x is Record<string, unknown> => x !== null && num(x['fiscalYear']) !== null && num(x['fcf']) !== null);
@@ -126,6 +134,7 @@ export function evaluarCalidadEmpresa(e: EntradaCalidad): CalidadEmpresa {
     for (const f of filasWb) {
       const fy = `fy${String(num(f['fiscalYear']))}`;
       fcf.push({ fy, valor: num(f['fcf']) as number });
+      const cfoAnual = num(f['cfo']); if (cfoAnual !== null) operativo.push({ fy, valor: cfoAnual });
       const acc = num(f['netStockIssRet']); const deu = num(f['netDebtIssRet']); const cff = num(f['cff']);
       const fin = acc !== null && deu !== null ? acc + deu : cff;
       if (fin !== null) financiamiento[fy] = fin;
@@ -155,7 +164,12 @@ export function evaluarCalidadEmpresa(e: EntradaCalidad): CalidadEmpresa {
     ttm_serie = num(objeto(inc?.['ttm'])?.['netIncome']);
     fuente_flujo = fcf.length > 0 ? 'estado_resultados' : null;
   }
-  const M = financiera ? 'Utilidad neta' : 'Flujo de caja libre', mDe = financiera ? 'La utilidad neta' : 'El flujo de caja libre', mmin = financiera ? 'la utilidad neta' : 'el flujo de caja libre', pos = financiera ? 'positiva' : 'positivo';
+  // v160 (decisión de Jaime, 9-dic; caso O): en un REIT el flujo de caja libre resta las compras de propiedades (su forma de crecer) y sale negativo casi siempre; la pregunta 3 se responde con el FLUJO OPERATIVO anual de Webull.
+  // No hay dato de los últimos 12 meses del flujo operativo: el texto lo dice y no bloquea.
+  const usaOperativo = reit && !financiera && operativo.length > 0;
+  if (usaOperativo) { fcf.length = 0; fcf.push(...operativo); ttm_serie = null; }
+  const M = usaOperativo ? 'Flujo operativo' : financiera ? 'Utilidad neta' : 'Flujo de caja libre', mDe = usaOperativo ? 'El flujo operativo' : financiera ? 'La utilidad neta' : 'El flujo de caja libre', mmin = usaOperativo ? 'el flujo operativo' : financiera ? 'la utilidad neta' : 'el flujo de caja libre', pos = financiera ? 'positiva' : 'positivo';
+  const notaReit = usaOperativo ? ' En un REIT el flujo de caja libre resta las compras de propiedades (su forma de crecer), por eso se mide con el flujo operativo.' : '';
   const notaBanco = financiera ? ' En bancos el flujo de caja libre no mide la generación real de caja; el CET1 no se evalúa (no hay dato).' : '';
   fcf.sort((a, b) => b.fy.localeCompare(a.fy));
   // Ventana de 5 años fiscales seguidos desde el más reciente: un año que falte en la fuente cuenta como dato que falta, no se salta (así no se mezclan años lejanos)
@@ -181,10 +195,12 @@ export function evaluarCalidadEmpresa(e: EntradaCalidad): CalidadEmpresa {
   }
 
   if (financiera && (fcf_regla.estado === 'cumple' || fcf_regla.estado === 'advertencia')) fcf_regla = { ...fcf_regla, texto: fcf_regla.texto + notaBanco };
+  if (usaOperativo) fcf_regla = { ...fcf_regla, texto: fcf_regla.texto + notaReit };
 
   // Pregunta 4: ¿crece con su propio efectivo? Últimos 3 años: el flujo operativo cubre las inversiones (FCF ≥ 0) y el financiamiento neto no es una entrada de dinero recurrente.
   let auto: ReglaCalidad;
   if (reit) auto = { estado: 'no_aplica', texto: 'REIT: está obligado por ley a repartir la mayor parte de su utilidad y crece con deuda y emisión de forma recurrente; esta pregunta no le aplica.' };
+  else if (electrica) auto = { estado: 'no_aplica', texto: 'Empresa eléctrica (utility): financia sus plantas y redes con deuda de forma estructural y los reguladores se la recuperan en tarifas; esta pregunta no le aplica.' };
   else if (financiera) auto = { estado: 'no_aplica', texto: 'Empresa financiera: no se evalúa con flujo de caja.' };
   else {
     const anios = ultimos.slice(0, ANIOS_AUTOFINANCIADO).map(x => x.fy);
@@ -201,7 +217,7 @@ export function evaluarCalidadEmpresa(e: EntradaCalidad): CalidadEmpresa {
     }
   }
 
-  return { tamano, capitalizacion_millones: cap, tamano_regla, historial_anios: historial, historial_regla, fcf_consistente: { ...fcf_regla, anios: ultimos, positivos, ttm, metrica: financiera ? 'utilidad_neta' : 'fcf' }, autofinanciado: auto, fuente_flujo, avisos };
+  return { tamano, capitalizacion_millones: cap, tamano_regla, historial_anios: historial, historial_regla, fcf_consistente: { ...fcf_regla, anios: ultimos, positivos, ttm, metrica: usaOperativo ? 'flujo_operativo' : financiera ? 'utilidad_neta' : 'fcf' }, autofinanciado: auto, fuente_flujo, avisos };
 }
 
 /** ¿Algo de la calidad impide comprar? Lo usa el Motor: tamaño, historial y flujo de caja libre. Las advertencias no bloquean. */
