@@ -20,7 +20,8 @@ const caja: React.CSSProperties = { display: 'inline-flex', verticalAlign: 'midd
 // Iconos junto al ticker: decisión de la última corrida (clic = resultado en palabras simples) + candado si TP1, TP2 y TP3 están llenos (PCP/PMP: ya no hay recompras).
 export default function IconosTicker({ ticker, trade, portafolio, corrida }: {
   ticker: string
-  trade: { take_profit_1?: unknown; take_profit_2?: unknown; take_profit_3?: unknown }
+  /** Sin `trade` (watchlist) no hay candado de los 3 TP. */
+  trade?: { take_profit_1?: unknown; take_profit_2?: unknown; take_profit_3?: unknown }
   portafolio?: string | null
   corrida?: IconoCorrida | null
 }) {
@@ -30,7 +31,7 @@ export default function IconosTicker({ ticker, trade, portafolio, corrida }: {
   const [error, setError] = useState<string | null>(null)
 
   if (portafolioSinIconos(portafolio)) return null
-  const sinRecompras = mostrarSinRecompras(trade, portafolio)
+  const sinRecompras = trade ? mostrarSinRecompras(trade, portafolio) : false
   const d = corrida ? INFO[corrida.icono] : null
 
   const abrir = async () => {

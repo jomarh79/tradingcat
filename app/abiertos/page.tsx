@@ -10,7 +10,7 @@ import { FaSort, FaSortUp, FaSortDown, FaSync } from 'react-icons/fa'
 import { TrendingUp, Settings, Trash2, Star, BarChart2, FileText, Activity } from 'lucide-react'
 import BotonAnalizarOficina from "../watchlist/BotonAnalizarOficina"
 import IconosTicker from "../components/IconosTicker"
-import { iconosPorTicker, type IconoCorrida } from "@/lib/oficina/icono-decision"
+import { useIconosCorridas } from "../components/useIconosCorridas"
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 const r2 = (n: number) => Math.round(n * 100) / 100 + 0
@@ -167,7 +167,6 @@ export default function TradesAbiertosPage() {
   const [currentTime,       setCurrentTime]       = useState(new Date())
   const [sortConfig,        setSortConfig]        = useState<{ key: string, direction: 'asc' | 'desc' }>({ key: 'ticker', direction: 'asc' })
 
-  const [iconos, setIconos] = useState<Record<string, IconoCorrida>>({})
   const requestId = useRef(0)
 
   useEffect(() => {
@@ -205,20 +204,9 @@ export default function TradesAbiertosPage() {
     fetchPortfolios()
   }, [fetchTrades, fetchPortfolios])
 
-  // Icono junto al ticker = decisión de la última corrida de la Oficina (solo lectura; si falla, simplemente no hay iconos)
-  const tickersKey = useMemo(() => Array.from(new Set(trades.map(t => String(t.ticker).toUpperCase()))).sort().join(','), [trades])
-  useEffect(() => {
-    if (!tickersKey) { setIconos({}); return }
-    let vivo = true
-    ;(async () => {
-      const { data, error } = await supabase.from('oficina_corridas_historial')
-        .select('ticker,decision,iniciada_at,corrida_id,portafolio_codigo,tipo_evaluacion').in('ticker', tickersKey.split(','))
-        .not('decision', 'is', null).order('iniciada_at', { ascending: false }).limit(2000)
-      if (!vivo || error) return
-      setIconos(iconosPorTicker((data || []) as any[]))
-    })()
-    return () => { vivo = false }
-  }, [tickersKey])
+  // Icono junto al ticker = decisión de la última corrida de la Oficina (solo lectura; se repinta al terminar una corrida)
+  const tickersAbiertos = useMemo(() => trades.map(t => String(t.ticker)), [trades])
+  const { iconos, recargar: recargarIconos } = useIconosCorridas(tickersAbiertos)
 
   // ── Refrescar precios ──────────────────────────────────────────────────────
   const refreshSingleTrade = async (trade: any) => {
@@ -486,7 +474,7 @@ const renderPrice = (trade: any, style: React.CSSProperties) =>
           <BarChart2 size={sz} />
         </IconLink>
 
-        <BotonAnalizarOficina ticker={trade.ticker} abierta grande={big} portafolioNombre={portfolios.find((p: any) => p.id === trade.portfolio_id)?.name} />
+        <BotonAnalizarOficina ticker={trade.ticker} onCorrida={recargarIconos} abierta grande={big} portafolioNombre={portfolios.find((p: any) => p.id === trade.portfolio_id)?.name} />
 
         <IconLink big={big} href={`/position?ticker=${ticker}&tradeId=${encodeURIComponent(trade.id)}`} title="Ver radiografía de la posición">
           <Activity size={sz} />

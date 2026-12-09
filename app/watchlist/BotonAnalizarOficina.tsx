@@ -40,7 +40,7 @@ function codigoDeNombre(nombre: string | null | undefined): string | null {
 }
 
 // `abierta` = se usa desde Trades abiertos: la posición ya existe, así que no se pide monto. `portafolioNombre` = nombre del portafolio del trade.
-export default function BotonAnalizarOficina({ ticker, portafolios, portafolioNombre, abierta = false, grande = false, competidores }: { ticker: string; portafolios?: string[] | null; portafolioNombre?: string | null; abierta?: boolean; grande?: boolean; competidores?: string | null }) {
+export default function BotonAnalizarOficina({ ticker, portafolios, portafolioNombre, abierta = false, grande = false, competidores, onCorrida }: { ticker: string; onCorrida?: () => void; portafolios?: string[] | null; portafolioNombre?: string | null; abierta?: boolean; grande?: boolean; competidores?: string | null }) {
   // Portafolios candidatos de la fila: los marcados en la watchlist; si no hay, el del trade abierto. Con exactamente uno se analiza sin preguntar.
   const candidatos = (): string[] => {
     const marcados = (portafolios ?? []).filter(p => (PORTAFOLIOS as readonly string[]).includes(p))
@@ -113,6 +113,7 @@ export default function BotonAnalizarOficina({ ticker, portafolios, portafolioNo
         if (r.status === 429) return { res: null, fallo: 'Espera unos segundos entre un análisis y otro y vuelve a intentar' }
         const j = (await r.json().catch(() => null)) as Resultado | null
         if (!j) return { res: null, fallo: `El servidor respondió ${r.status} sin detalle` }
+        onCorrida?.()   // v161: la corrida quedó guardada → la página repinta el icono del ticker
         // v142: ya NO se encadena una segunda corrida: un ▶ = una corrida. Si la posición está en zona de recompra, la tarjeta muestra un botón para evaluarla a mano.
         return { res: j, fallo: '' }
       } catch {

@@ -16,6 +16,8 @@ import BotonAnalizarOficina from './BotonAnalizarOficina'
 import BotonComparacionPares from './BotonComparacionPares'
 import CompetidoresCeldas from './CompetidoresCeldas'
 import PortafoliosEtiquetas from './PortafoliosEtiquetas'
+import IconosTicker from '../components/IconosTicker'
+import { useIconosCorridas } from '../components/useIconosCorridas'
 import { portafoliosDeRol } from '@/lib/portafolios-watchlist'
 
 const posAmount = (v: string) => v.replace(/[^0-9.]/g, '').replace(/^(\d*\.?\d*).*$/, '$1')
@@ -542,6 +544,10 @@ export default function WatchlistIAPage() {
       : <FaSortDown style={{ color: '#00bfff', marginLeft: 3 }} />
   }
 
+  // Icono de la última corrida junto al ticker (se repinta al terminar una corrida desde la fila)
+  const tickersLista = useMemo(() => list.map(i => i.ticker), [list])
+  const { iconos, recargar: recargarIconos } = useIconosCorridas(tickersLista)
+
   const enWatchlist  = useMemo(() => new Set(list.map(i => i.ticker.toUpperCase())), [list])
   const staleTickers = enrichedList.filter(i => i.stale).length
   const inZoneCount  = enrichedList.filter(i => i.inZone).length
@@ -653,6 +659,7 @@ export default function WatchlistIAPage() {
               style={{ fontWeight: 900, color: item.inZone ? '#22c55e' : '#00bfff', fontSize: 18, textDecoration: 'none' }}>
               {item.ticker}
             </a>
+            <IconosTicker ticker={item.ticker} corrida={iconos[item.ticker.toUpperCase()]} />
             {item.price_change !== null && item.price_change !== undefined && (
               <span style={{
                 color: item.price_change >= 0 ? '#22c55e' : '#f43f5e', fontWeight: 600, fontSize: 12,
@@ -730,7 +737,7 @@ export default function WatchlistIAPage() {
             style={{ ...actionBase, color: '#00bfff' }}>
             <FileText size={18} />
           </a>
-          <BotonAnalizarOficina ticker={item.ticker} portafolios={portafoliosDeRol(item.rol)} competidores={item.competidores} grande />
+          <BotonAnalizarOficina ticker={item.ticker} portafolios={portafoliosDeRol(item.rol)} competidores={item.competidores} onCorrida={recargarIconos} grande />
           <BotonComparacionPares ticker={item.ticker} competidores={item.competidores} grande />
           <button onClick={() => refreshTicker(item.ticker, item.last_updated)} disabled={!canRefresh} aria-label="Reanalizar"
             title={
@@ -955,6 +962,7 @@ export default function WatchlistIAPage() {
                       >
                         {item.ticker}
                       </a>
+                      <IconosTicker ticker={item.ticker} corrida={iconos[item.ticker.toUpperCase()]} />
                     </td>
 
                     {/* Var. día en % */}
@@ -1076,7 +1084,7 @@ export default function WatchlistIAPage() {
                           onMouseLeave={e => (e.currentTarget.style.color = '#333')}>
                           <FileText size={14} />
                         </a>
-                        <BotonAnalizarOficina ticker={item.ticker} portafolios={portafoliosDeRol(item.rol)} competidores={item.competidores} />
+                        <BotonAnalizarOficina ticker={item.ticker} portafolios={portafoliosDeRol(item.rol)} competidores={item.competidores} onCorrida={recargarIconos} />
                         <BotonComparacionPares ticker={item.ticker} competidores={item.competidores} />
                         <button
                           onClick={() => refreshTicker(item.ticker, item.last_updated)}
