@@ -15,10 +15,12 @@ describe('icono-decision', () => {
   it('toma la corrida más reciente con icono por ticker', () => {
     const r = iconosPorTicker([
       { ticker: 'ABT', decision: 'MANTENER', iniciada_at: '2026-12-01' },
-      { ticker: 'ABT', decision: 'MANTENER_BAJO_VIGILANCIA', iniciada_at: '2026-12-05' },
+      { ticker: 'ABT', decision: 'MANTENER_BAJO_VIGILANCIA', iniciada_at: '2026-12-05', corrida_id: 'c5' },
       { ticker: 'ABT', decision: 'ESPERAR', iniciada_at: '2026-12-07' },
       { ticker: 'CAT', decision: 'NO_RECOMPRAR', iniciada_at: '2026-12-02' },
     ]);
-    expect(r).toEqual({ ABT: 'triangulo', CAT: 'candado' });
+    expect(r.ABT!.icono).toBe('triangulo');
+    expect(r.ABT!.corrida_id).toBe('c5');
+    expect(r.CAT!.icono).toBe('candado');
   });
 });
