@@ -1,6 +1,6 @@
 'use client'
 import { useState } from 'react'
-import { Lock, Check, TriangleAlert, X } from 'lucide-react'
+import { Lock, Check, TriangleAlert, X, Ban } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { mostrarSinRecompras } from '@/lib/oficina/marca-sin-recompras'
 import { portafolioSinIconos, type IconoCorrida, type IconoDecision } from '@/lib/oficina/icono-decision'
@@ -59,8 +59,8 @@ export default function IconosTicker({ ticker, trade, portafolio, corrida }: {
           <d.Icono size={12} strokeWidth={3} />
         </button>
       )}
-      {sinRecompras && corrida?.icono !== 'candado' && (
-        <span title="TP1, TP2 y TP3 llenos: ya no hay más recompras" aria-label="Sin recompras" style={{ ...caja, color: '#ef4444' }}><Lock size={11} /></span>
+      {sinRecompras && (
+        <span title="TP1, TP2 y TP3 llenos: ya no hay más recompras" aria-label="Sin recompras (3 TP llenos)" style={{ ...caja, color: '#f97316' }}><Ban size={11} strokeWidth={3} /></span>
       )}
       {abierto && d && (
         <div onClick={() => setAbierto(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 12 }}>
