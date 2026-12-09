@@ -50,7 +50,10 @@ describe('icono-decision', () => {
     expect(iconoWatchlist('COMPRAR')).toBe('check_verde');
     expect(iconoWatchlist('ESPERAR')).toBe('check_amarillo');
     expect(iconoWatchlist('NO_COMPRAR')).toBe('tacha');
-    expect(iconoWatchlist('NO_EVALUABLE')).toBeNull();
+    expect(iconoWatchlist('NO_EVALUABLE')).toBe('interrogacion');
+    expect(iconoWatchlist('BLOQUEADO')).toBe('tacha');
+    expect(iconoWatchlist('VIGILAR')).toBe('check_amarillo');
+    expect(iconoWatchlist('MANTENER')).toBeNull();
     const r = iconosPorTicker([
       { ticker: 'GS', decision: 'NO_COMPRAR', iniciada_at: '2026-11-26' },
       { ticker: 'GS', decision: 'ESPERAR', iniciada_at: '2026-12-09' },

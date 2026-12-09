@@ -13,6 +13,7 @@ const INFO: Record<IconoDecision, { titulo: string; color: string; Icono: any }>
   check_amarillo: { titulo: 'MANTENER', color: '#eab308', Icono: Check },
   triangulo:      { titulo: 'MANTENER BAJO VIGILANCIA', color: '#eab308', Icono: TriangleAlert },
   tacha:          { titulo: 'VENDER / REDUCIR', color: '#ef4444', Icono: X },
+  interrogacion:  { titulo: 'NO EVALUABLE', color: '#9ca3af', Icono: null },
 }
 
 const caja: React.CSSProperties = { display: 'inline-flex', verticalAlign: 'middle', marginLeft: 4 }
@@ -57,7 +58,7 @@ export default function IconosTicker({ ticker, trade, portafolio, corrida }: {
       {d && (
         <button type="button" onClick={abrir} title={`Última corrida: ${corrida!.decision.replace(/_/g, ' ')} (clic para ver el resultado)`} aria-label={`Última corrida: ${corrida!.decision.replace(/_/g, ' ')}`}
           style={{ ...caja, color: d.color, background: 'none', border: 'none', padding: 2, cursor: 'pointer' }}>
-          <d.Icono size={12} strokeWidth={3} />
+          {d.Icono ? <d.Icono size={12} strokeWidth={3} /> : <span style={{ fontSize: 12, fontWeight: 900, lineHeight: '12px', width: 12, textAlign: 'center' }}>?</span>}
         </button>
       )}
       {sinRecompras && (

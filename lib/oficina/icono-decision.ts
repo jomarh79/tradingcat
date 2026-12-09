@@ -1,5 +1,5 @@
 // v154: icono junto al ticker en Trades abiertos según la decisión de la última corrida de la Oficina.
-export type IconoDecision = 'candado' | 'check_verde' | 'check_amarillo' | 'triangulo' | 'tacha';
+export type IconoDecision = 'candado' | 'check_verde' | 'check_amarillo' | 'triangulo' | 'tacha' | 'interrogacion';
 
 export function iconoDeDecision(decision: string | null | undefined): IconoDecision | null {
   switch ((decision ?? '').trim().toUpperCase()) {
@@ -17,12 +17,13 @@ export interface IconoCorrida { icono: IconoDecision; corrida_id: string | null;
 /** Filas de oficina_corridas_historial (cualquier orden) → ticker → icono de la corrida más reciente que tenga icono (con su corrida_id para abrir el resultado). */
 export type ModoIconos = 'abiertos' | 'watchlist';
 
-/** Watchlist (v163): solo tres iconos: COMPRAR ✔ verde, ESPERAR ✔ amarillo, NO_COMPRAR tacha roja. */
+/** Watchlist (v164): COMPRAR ✔ verde · ESPERAR y VIGILAR ✔ amarillo · NO_COMPRAR y BLOQUEADO ✗ roja · NO_EVALUABLE ? gris. */
 export function iconoWatchlist(decision: string | null | undefined): IconoDecision | null {
   switch ((decision ?? '').trim().toUpperCase()) {
     case 'COMPRAR': return 'check_verde';
-    case 'ESPERAR': return 'check_amarillo';
-    case 'NO_COMPRAR': return 'tacha';
+    case 'ESPERAR': case 'VIGILAR': return 'check_amarillo';
+    case 'NO_COMPRAR': case 'BLOQUEADO': return 'tacha';
+    case 'NO_EVALUABLE': return 'interrogacion';
     default: return null;
   }
 }
