@@ -16,7 +16,7 @@ describe('icono-decision', () => {
     const r = iconosPorTicker([
       { ticker: 'ABT', decision: 'MANTENER', iniciada_at: '2026-12-01' },
       { ticker: 'ABT', decision: 'MANTENER_BAJO_VIGILANCIA', iniciada_at: '2026-12-05', corrida_id: 'c5' },
-      { ticker: 'ABT', decision: 'ESPERAR', iniciada_at: '2026-12-07' },
+      { ticker: 'ABT', decision: 'ESPERAR', iniciada_at: '2026-12-07', tipo_evaluacion: 'recompra' },
       { ticker: 'CAT', decision: 'NO_RECOMPRAR', iniciada_at: '2026-12-02' },
     ]);
     expect(r.ABT!.icono).toBe('triangulo');
@@ -37,5 +37,13 @@ describe('icono-decision', () => {
     ]);
     expect(r.XLK).toBeUndefined();
     expect(r.XLY).toBeUndefined();
+  });
+  it('GS: un ESPERAR más reciente borra el icono viejo (NO_COMPRAR del 26-nov)', () => {
+    const r = iconosPorTicker([
+      { ticker: 'GS', decision: 'NO_COMPRAR', iniciada_at: '2026-11-26', tipo_evaluacion: 'nueva_posicion' },
+      { ticker: 'GS', decision: 'ESPERAR', iniciada_at: '2026-12-09T15:32', tipo_evaluacion: 'nueva_posicion' },
+      { ticker: 'GS', decision: 'ESPERAR', iniciada_at: '2026-12-09T15:34', tipo_evaluacion: 'nueva_posicion' },
+    ]);
+    expect(r.GS).toBeUndefined();
   });
 });

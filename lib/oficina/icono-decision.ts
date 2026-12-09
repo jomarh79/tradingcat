@@ -18,13 +18,18 @@ export interface IconoCorrida { icono: IconoDecision; corrida_id: string | null;
 export function iconosPorTicker(filas: { ticker: string | null; decision: string | null; iniciada_at: string | null; corrida_id?: string | null; portafolio_codigo?: string | null; tipo_evaluacion?: string | null }[]): Record<string, IconoCorrida> {
   const orden = [...filas].sort((a, b) => String(b.iniciada_at ?? '').localeCompare(String(a.iniciada_at ?? '')));
   const out: Record<string, IconoCorrida> = {};
+  const visto = new Set<string>();
   for (const f of orden) {
     const t = (f.ticker ?? '').toUpperCase();
-    if (!t || out[t]) continue;
+    if (!t || visto.has(t)) continue;
     // Corridas de ETF / semilla / spin off (o de aportes y revisiones de ETF) no cuentan: esos portafolios no llevan icono.
     if (portafolioSinIconos(f.portafolio_codigo) || ['aporte_periodico', 'revision_anual_etf', 'retiro_quinquenal'].includes(f.tipo_evaluacion ?? '')) continue;
     const i = iconoDeDecision(f.decision);
-    if (i) out[t] = { icono: i, corrida_id: f.corrida_id ?? null, decision: String(f.decision), iniciada_at: f.iniciada_at };
+    // v162: manda la corrida MÁS RECIENTE. Si su decisión no lleva icono (ESPERAR, NO_EVALUABLE...) el ticker queda sin icono, para no mostrar una decisión vieja (caso GS).
+    // Única excepción: una recompra que dice ESPERAR no cambia el estado de la posición, así que se sigue con la corrida anterior.
+    if (!i) { if (f.tipo_evaluacion === 'recompra') continue; visto.add(t); continue; }
+    visto.add(t);
+    out[t] = { icono: i, corrida_id: f.corrida_id ?? null, decision: String(f.decision), iniciada_at: f.iniciada_at };
   }
   return out;
 }
