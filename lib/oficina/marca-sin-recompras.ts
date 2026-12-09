@@ -13,6 +13,6 @@ export function tresTpLlenos(t: { take_profit_1?: unknown; take_profit_2?: unkno
 /** true si hay que mostrar el distintivo: portafolio PCP o PMP (por código o por plazo corto/mediano) y los tres TP llenos. */
 export function mostrarSinRecompras(t: { take_profit_1?: unknown; take_profit_2?: unknown; take_profit_3?: unknown }, portafolio: string | null | undefined): boolean {
   const p = (portafolio ?? '').trim().toUpperCase();
-  const aplica = p === 'PCP' || p === 'PMP' || p === 'CORTO' || p === 'MEDIANO';
+  const aplica = /(^|[^A-Z])(PCP|PMP)([^A-Z]|$)/.test(p) || p.includes('CORTO') || p.includes('MEDIANO');
   return aplica && tresTpLlenos(t);
 }

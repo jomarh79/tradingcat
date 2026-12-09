@@ -9,6 +9,7 @@ import TradeManagerModal from "../components/TradeManagerModal"
 import { FaSort, FaSortUp, FaSortDown, FaSync } from 'react-icons/fa'
 import { TrendingUp, Settings, Trash2, Star, BarChart2, FileText, Activity } from 'lucide-react'
 import BotonAnalizarOficina from "../watchlist/BotonAnalizarOficina"
+import BadgeSinRecompras from "../components/BadgeSinRecompras"
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 const r2 = (n: number) => Math.round(n * 100) / 100 + 0
@@ -654,6 +655,7 @@ const renderPrice = (trade: any, style: React.CSSProperties) =>
                           style={{ color: '#00bfff', textDecoration: 'none', fontWeight: 900, fontSize: 17 }}>
                           {trade.ticker}
                         </a>
+                        <BadgeSinRecompras trade={trade} portafolio={portfolios.find((p: any) => p.id === trade.portfolio_id)?.name} />
                         <div style={{ fontSize: 10, color: '#555', marginTop: 1 }}>
                           {trade.open_date
                             ? parseDate(trade.open_date).toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: '2-digit' })
@@ -779,6 +781,7 @@ const renderPrice = (trade: any, style: React.CSSProperties) =>
                           onMouseLeave={e => { e.currentTarget.style.textDecoration = 'none' }}>
                           {trade.ticker}
                         </a>
+                        <BadgeSinRecompras trade={trade} portafolio={portfolios.find((p: any) => p.id === trade.portfolio_id)?.name} />
                       </td>
 
                       {/* Var día */}
