@@ -1,0 +1,24 @@
+import { describe, it, expect } from 'vitest';
+import { iconoDeDecision, iconosPorTicker } from './icono-decision';
+
+describe('icono-decision', () => {
+  it('mapea decisiones', () => {
+    expect(iconoDeDecision('COMPRAR')).toBe('check_verde');
+    expect(iconoDeDecision('RECOMPRAR')).toBe('check_verde');
+    expect(iconoDeDecision('MANTENER')).toBe('check_amarillo');
+    expect(iconoDeDecision('MANTENER_BAJO_VIGILANCIA')).toBe('triangulo');
+    expect(iconoDeDecision('NO_RECOMPRAR')).toBe('candado');
+    expect(iconoDeDecision('VENDER')).toBe('tacha');
+    expect(iconoDeDecision('ESPERAR')).toBeNull();
+    expect(iconoDeDecision(null)).toBeNull();
+  });
+  it('toma la corrida más reciente con icono por ticker', () => {
+    const r = iconosPorTicker([
+      { ticker: 'ABT', decision: 'MANTENER', iniciada_at: '2026-12-01' },
+      { ticker: 'ABT', decision: 'MANTENER_BAJO_VIGILANCIA', iniciada_at: '2026-12-05' },
+      { ticker: 'ABT', decision: 'ESPERAR', iniciada_at: '2026-12-07' },
+      { ticker: 'CAT', decision: 'NO_RECOMPRAR', iniciada_at: '2026-12-02' },
+    ]);
+    expect(r).toEqual({ ABT: 'triangulo', CAT: 'candado' });
+  });
+});

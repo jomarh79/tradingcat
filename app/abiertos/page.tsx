@@ -9,7 +9,8 @@ import TradeManagerModal from "../components/TradeManagerModal"
 import { FaSort, FaSortUp, FaSortDown, FaSync } from 'react-icons/fa'
 import { TrendingUp, Settings, Trash2, Star, BarChart2, FileText, Activity } from 'lucide-react'
 import BotonAnalizarOficina from "../watchlist/BotonAnalizarOficina"
-import BadgeSinRecompras from "../components/BadgeSinRecompras"
+import IconosTicker from "../components/IconosTicker"
+import { iconosPorTicker, type IconoDecision } from "@/lib/oficina/icono-decision"
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 const r2 = (n: number) => Math.round(n * 100) / 100 + 0
@@ -166,6 +167,7 @@ export default function TradesAbiertosPage() {
   const [currentTime,       setCurrentTime]       = useState(new Date())
   const [sortConfig,        setSortConfig]        = useState<{ key: string, direction: 'asc' | 'desc' }>({ key: 'ticker', direction: 'asc' })
 
+  const [iconos, setIconos] = useState<Record<string, IconoDecision>>({})
   const requestId = useRef(0)
 
   useEffect(() => {
@@ -202,6 +204,21 @@ export default function TradesAbiertosPage() {
     fetchTrades()
     fetchPortfolios()
   }, [fetchTrades, fetchPortfolios])
+
+  // Icono junto al ticker = decisión de la última corrida de la Oficina (solo lectura; si falla, simplemente no hay iconos)
+  const tickersKey = useMemo(() => Array.from(new Set(trades.map(t => String(t.ticker).toUpperCase()))).sort().join(','), [trades])
+  useEffect(() => {
+    if (!tickersKey) { setIconos({}); return }
+    let vivo = true
+    ;(async () => {
+      const { data, error } = await supabase.from('oficina_corridas_historial')
+        .select('ticker,decision,iniciada_at').in('ticker', tickersKey.split(','))
+        .not('decision', 'is', null).order('iniciada_at', { ascending: false }).limit(2000)
+      if (!vivo || error) return
+      setIconos(iconosPorTicker((data || []) as any[]))
+    })()
+    return () => { vivo = false }
+  }, [tickersKey])
 
   // ── Refrescar precios ──────────────────────────────────────────────────────
   const refreshSingleTrade = async (trade: any) => {
@@ -655,7 +672,7 @@ const renderPrice = (trade: any, style: React.CSSProperties) =>
                           style={{ color: '#00bfff', textDecoration: 'none', fontWeight: 900, fontSize: 17 }}>
                           {trade.ticker}
                         </a>
-                        <BadgeSinRecompras trade={trade} portafolio={portfolios.find((p: any) => p.id === trade.portfolio_id)?.name} />
+                        <IconosTicker trade={trade} portafolio={portfolios.find((p: any) => p.id === trade.portfolio_id)?.name} icono={iconos[String(trade.ticker).toUpperCase()]} />
                         <div style={{ fontSize: 10, color: '#555', marginTop: 1 }}>
                           {trade.open_date
                             ? parseDate(trade.open_date).toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: '2-digit' })
@@ -781,7 +798,7 @@ const renderPrice = (trade: any, style: React.CSSProperties) =>
                           onMouseLeave={e => { e.currentTarget.style.textDecoration = 'none' }}>
                           {trade.ticker}
                         </a>
-                        <BadgeSinRecompras trade={trade} portafolio={portfolios.find((p: any) => p.id === trade.portfolio_id)?.name} />
+                        <IconosTicker trade={trade} portafolio={portfolios.find((p: any) => p.id === trade.portfolio_id)?.name} icono={iconos[String(trade.ticker).toUpperCase()]} />
                       </td>
 
                       {/* Var día */}
