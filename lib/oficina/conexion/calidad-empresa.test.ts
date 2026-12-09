@@ -125,9 +125,15 @@ describe('v0.102: flujo de caja de Webull primero (datos reales de MDB)', () => 
     expect(c.fcf_consistente).toMatchObject({ estado: 'advertencia', positivos: 3 });   // v0.110: antes 'incumple'
     expect(c.fcf_consistente.texto).toContain('tendencia clara');
   });
-  it('financiamiento = emisión neta de acciones + de deuda: 2 de 3 años con entrada neta = advertencia', () => {
+  it('v159: entrada neta de dinero pequeña frente al FCF (MDB: ~30%) ya no cuenta = cumple', () => {
     const c = evaluarCalidadEmpresa({ perfil: perfil(25_788), webull_cash_flow: mdb, fcf_ttm: 400_000_000, industria: 'Technology', ahora: AHORA });
-    expect(c.autofinanciado.estado).toBe('advertencia');
+    expect(c.autofinanciado.estado).toBe('cumple');
+  });
+  it('v159: JNJ (deuda +4.8B y +8.8B con FCF ~20B) cumple; entrada neta mayor que la mitad del FCF en 2 de 3 años = advertencia', () => {
+    const jnj = { success: true, annual: [fila(2023, 20e9, -1.7e9, -5e9, -1e9), fila(2024, 21e9, -1.2e9, -6e9, 4.8e9), fila(2025, 21e9, -1.3e9, -6e9, 8.8e9)] };
+    expect(evaluarCalidadEmpresa({ perfil: perfil(400_000), webull_cash_flow: jnj, fcf_ttm: 19e9, industria: 'Healthcare', ahora: AHORA }).autofinanciado.estado).toBe('cumple');
+    const levanta = { success: true, annual: [fila(2023, 2e9, -1e9, 1.5e9, 0), fila(2024, 2e9, -1e9, 0, 2e9), fila(2025, 2e9, -1e9, 0, 0.1e9)] };
+    expect(evaluarCalidadEmpresa({ perfil: perfil(400_000), webull_cash_flow: levanta, fcf_ttm: 1e9, industria: 'Technology', ahora: AHORA }).autofinanciado.estado).toBe('advertencia');
   });
   it('sin datos de Webull usa Finnhub', () => {
     const c = evaluarCalidadEmpresa({ perfil: perfil(50_000), webull_cash_flow: null, finnhub_reportado: cincoBuenos, fcf_ttm: 10, industria: 'Technology', ahora: AHORA });

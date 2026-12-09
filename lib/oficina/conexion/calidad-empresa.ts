@@ -5,6 +5,9 @@
 import { itemsDesdeFinnhub } from '../agentes-ia/datos-finnhub';
 import { esIndustriaFinanciera } from './salud-financiera';
 
+/** v159: una entrada neta por deuda o acciones solo cuenta si supera esta fracción del flujo de caja libre del mismo año. */
+const FRACCION_FINANCIAMIENTO_FCF = 0.5;
+
 export type Tamano = 'mega' | 'grande' | 'mediana' | 'pequena' | 'micro' | 'nano' | 'sin_datos';
 /** Umbrales de capitalización en millones de USD (editables): mega ≥ 200 mil M, grande ≥ 10 mil M, mediana ≥ 2 mil M, pequeña ≥ 300 M, micro ≥ 50 M, nano < 50 M. */
 export const UMBRALES_TAMANO_MILLONES = { mega: 200_000, grande: 10_000, mediana: 2_000, pequena: 300, micro: 50 } as const;
@@ -189,10 +192,12 @@ export function evaluarCalidadEmpresa(e: EntradaCalidad): CalidadEmpresa {
     if (anios.length < ANIOS_AUTOFINANCIADO || conFin.length < ANIOS_AUTOFINANCIADO) auto = { estado: 'sin_datos', texto: 'No hay 3 años de flujo operativo y de financiamiento para responderlo.' };
     else {
       const sinCubrir = ultimos.slice(0, ANIOS_AUTOFINANCIADO).filter(x => x.valor < 0).length;
-      const levantando = conFin.filter(fy => (financiamiento[fy] as number) > 0).length;
+      // v159 (decisión de Jaime, 8-dic): una entrada neta de dinero cuenta solo si es GRANDE frente al flujo de caja libre de ese año (más de FRACCION_FINANCIAMIENTO_FCF del FCF) o si el FCF de ese año es negativo.
+      const fcfDe = (fy: string) => (ultimos.find(x => x.fy === fy)?.valor ?? 0);
+      const levantando = conFin.filter(fy => { const f = financiamiento[fy] as number; if (f <= 0) return false; const c = fcfDe(fy); return c <= 0 || f > FRACCION_FINANCIAMIENTO_FCF * c; }).length;
       auto = sinCubrir === 0 && levantando <= 1
         ? { estado: 'cumple', texto: `En los últimos ${ANIOS_AUTOFINANCIADO} años su operación cubre sus inversiones y no depende de capital externo de forma recurrente.` }
-        : { estado: 'advertencia', texto: `En los últimos ${ANIOS_AUTOFINANCIADO} años: ${sinCubrir} con flujo de caja libre negativo y ${levantando} con entrada neta de dinero por deuda o acciones. Su crecimiento puede depender de financiamiento externo.` };
+        : { estado: 'advertencia', texto: `En los últimos ${ANIOS_AUTOFINANCIADO} años: ${sinCubrir} con flujo de caja libre negativo y ${levantando} con entrada neta grande de dinero por deuda o acciones (más del ${Math.round(FRACCION_FINANCIAMIENTO_FCF * 100)}% de su flujo de caja libre). Su crecimiento puede depender de financiamiento externo.` };
     }
   }
 
