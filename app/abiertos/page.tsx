@@ -848,9 +848,7 @@ const renderPrice = (trade: any, style: React.CSSProperties) =>
                           <button
                             onClick={() => toggleTarget(trade, tp.hit)}
                             disabled={!trade[tp.field]}
-                            <tr key={t.id} style={{ ...trStyle, transition: 'background 0.15s' }}
-                              onMouseEnter={e => { e.currentTarget.style.background = 'rgba(0,191,255,0.10)' }}
-                              onMouseLeave={e => { e.currentTarget.style.background = 'transparent' }}>
+                            style={targetBtn(trade[tp.hit], '#4caf50', !trade[tp.field])}>
                             {trade[tp.field] ? fmtPrecio(trade[tp.field]) : '—'}
                           </button>
                         </td>

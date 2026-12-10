@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import { usePrivacy } from '@/lib/PrivacyContext'
+import { useIsMobile } from '@/lib/useIsMobile'
 import AppShell from '../AppShell'
 import { Star } from 'lucide-react'
 
@@ -96,6 +97,7 @@ const CatTail = ({ color = '#00bfff', opacity = 0.08 }: any) => (
 export default function RegistroInicialTrade() {
   const router = useRouter()
   const { money } = usePrivacy()
+  const isMobile = useIsMobile()
   const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Mexico_City' })
 
   const [wallets,        setWallets]        = useState<any[]>([])
@@ -301,25 +303,32 @@ export default function RegistroInicialTrade() {
     }
   }
 
+  // En el celular: tarjeta más compacta, campos de 16px (evita el zoom de iOS al tocar) y rejillas de 2 columnas
+  const inp: React.CSSProperties = { ...inpBase, ...(isMobile ? { fontSize: 16, padding: 13 } : {}) }
+  const grid4: React.CSSProperties = { ...grid4Base, ...(isMobile ? { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' } : {}) }
+  const idBox = (w: number): React.CSSProperties => (isMobile ? { minWidth: 0 } : { width: w })
+
   return (
     <AppShell>
-      <div style={formWrap}>
+      <div style={{ ...formWrap, ...(isMobile ? { padding: 16, margin: '6px 0', borderRadius: 12 } : {}) }}>
 
         {/* Orejas de gato — esquina superior derecha */}
         <div style={{ position: 'absolute', top: -2, right: 28, pointerEvents: 'none' }}>
           <CatEars color="#00bfff" opacity={0.14} size={44} />
         </div>
         {/* Cola de gato — lateral derecho */}
-        <div style={{ position: 'absolute', right: -8, top: '32%', pointerEvents: 'none' }}>
-          <CatTail color="#00bfff" opacity={0.09} />
-        </div>
+        {!isMobile && (
+          <div style={{ position: 'absolute', right: -8, top: '32%', pointerEvents: 'none' }}>
+            <CatTail color="#00bfff" opacity={0.09} />
+          </div>
+        )}
         {/* Huella grande de fondo */}
         <div style={{ position: 'absolute', bottom: 40, left: 30, pointerEvents: 'none' }}>
           <Paw size={90} color="#00bfff" opacity={0.025} />
         </div>
 
         {/* ── HEADER ── */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 26 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: isMobile ? 16 : 26, gap: 8 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Paw size={20} color="#00bfff" opacity={0.55} />
             <Paw size={14} color="#00bfff" opacity={0.3} />
@@ -334,7 +343,7 @@ export default function RegistroInicialTrade() {
         </div>
 
         {/* ── BILLETERA ── */}
-        <div style={{ ...sectionBox, position: 'relative', overflow: 'hidden' }}>
+        <div style={{ ...sectionBox, position: 'relative', overflow: 'hidden', ...(isMobile ? { flexDirection: 'column', alignItems: 'stretch', gap: 12, padding: 12 } : {}) }}>
           <div style={{ position: 'absolute', right: 10, bottom: 6, pointerEvents: 'none' }}>
             <Whiskers color="#22c55e" opacity={0.13} />
           </div>
@@ -345,7 +354,7 @@ export default function RegistroInicialTrade() {
               {wallets.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
             </select>
           </div>
-          <div style={{ textAlign: 'right' }}>
+          <div style={{ textAlign: isMobile ? 'left' : 'right' }}>
             <label style={lbl}>Saldo disponible</label>
             <div style={{ color: available >= 0 ? '#22c55e' : '#f43f5e', fontSize: 22, fontWeight: 900 }}>
               {money(available)}
@@ -353,7 +362,7 @@ export default function RegistroInicialTrade() {
             <div style={{ fontSize: 9, color: '#666', marginTop: 2 }}>todos los movimientos</div>
           </div>
           {portfolioPct > 0 && (
-            <div style={{ textAlign: 'right' }}>
+            <div style={{ textAlign: isMobile ? 'left' : 'right' }}>
               <label style={lbl}>% del saldo</label>
               <div style={{ color: portfolioPct > 20 ? '#f43f5e' : '#eab308', fontSize: 20, fontWeight: 900 }}>
                 {portfolioPct}%
@@ -363,8 +372,8 @@ export default function RegistroInicialTrade() {
         </div>
 
         {/* ── IDENTIFICACIÓN ── */}
-        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginBottom: 22 }}>
-          <div style={{ width: 120 }}>
+        <div style={isMobile ? { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12, marginBottom: 18 } : { display: 'flex', gap: 14, flexWrap: 'wrap', marginBottom: 22 }}>
+          <div style={idBox(120)}>
             <label style={lbl}>Ticker</label>
             <input
               style={{ ...inp, fontSize: 18, fontWeight: 'bold', color: '#00bfff', width: '100%' }}
@@ -373,20 +382,20 @@ export default function RegistroInicialTrade() {
               placeholder="AAPL"
             />
           </div>
-          <div style={{ width: 165 }}>
+          <div style={idBox(165)}>
             <label style={lbl}>País</label>
             <select style={{ ...inp, width: '100%' }} value={country} onChange={e => setCountry(e.target.value)}>
               {PAISES.map(p => <option key={p} value={p}>{p}</option>)}
             </select>
           </div>
-          <div style={{ width: 215 }}>
+          <div style={idBox(215)}>
             <label style={lbl}>Sector</label>
             <select style={{ ...inp, width: '100%' }} value={sector} onChange={e => { setSector(e.target.value); setSubsector('') }}>
               <option value="">Seleccionar...</option>
               {Object.keys(SECTORES_DATA).map(s => <option key={s} value={s}>{s}</option>)}
             </select>
           </div>
-          <div style={{ flex: 1, minWidth: 160 }}>
+          <div style={isMobile ? { minWidth: 0 } : { flex: 1, minWidth: 160 }}>
             <label style={lbl}>Subsector</label>
             <input
               list="subsectors-list"
@@ -490,9 +499,9 @@ export default function RegistroInicialTrade() {
         </div>
 
         {/* ── MONEDA Y TOTALES ── */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 14 }}>
+        <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'stretch' : 'flex-end', flexWrap: 'wrap', gap: 14 }}>
           <div style={{ display: 'flex', gap: 14, alignItems: 'flex-end' }}>
-            <div style={{ width: 100 }}>
+            <div style={{ width: isMobile ? 110 : 100 }}>
               <label style={lbl}>Moneda</label>
               <select style={inp} value={currency} onChange={e => setCurrency(e.target.value)}>
                 <option value="USD">USD</option>
@@ -500,7 +509,7 @@ export default function RegistroInicialTrade() {
               </select>
             </div>
             {currency === 'MXN' && (
-              <div style={{ width: 150 }}>
+              <div style={isMobile ? { flex: 1, minWidth: 0 } : { width: 150 }}>
                 <label style={{ ...lbl, color: rateOk ? '#eab308' : '#f43f5e' }}>Valor dólar (T/C)</label>
                 <input type="number" min="0" step="0.01"
                   style={{ ...inp, borderColor: rateOk ? '#eab308' : '#f43f5e' }}
@@ -512,7 +521,7 @@ export default function RegistroInicialTrade() {
             )}
           </div>
 
-          <div style={{ display: 'flex', gap: 20, alignItems: 'flex-end' }}>
+          <div style={{ display: 'flex', gap: 20, alignItems: 'flex-end', justifyContent: isMobile ? 'space-between' : 'flex-start' }}>
             {currency === 'MXN' && (
               <div style={{ textAlign: 'right' }}>
                 <label style={lbl}>Total en {currency}</label>
@@ -559,8 +568,8 @@ export default function RegistroInicialTrade() {
 
 const formWrap: React.CSSProperties  = { maxWidth: 860, margin: '20px auto', background: '#0d0d0d', padding: 35, borderRadius: 16, color: 'white', border: '1px solid #1a1a1a', position: 'relative', overflow: 'hidden' }
 const sectionBox: React.CSSProperties = { display: 'flex', gap: 20, marginBottom: 24, alignItems: 'center', background: '#070707', padding: 16, borderRadius: 12, border: '1px solid #1a1a1a', flexWrap: 'wrap' }
-const grid4: React.CSSProperties     = { display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14, marginBottom: 18 }
+const grid4Base: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14, marginBottom: 18 }
 const inputBox: React.CSSProperties  = { display: 'flex', flexDirection: 'column' }
 const lbl: React.CSSProperties       = { display: 'block', fontSize: 9, color: '#888', marginBottom: 7, fontWeight: 700, letterSpacing: 0.8, textTransform: 'uppercase' }
-const inp: React.CSSProperties       = { width: '100%', padding: 11, background: '#000', border: '1px solid #222', color: '#fff', borderRadius: 8, fontSize: 13, textAlign: 'center', outline: 'none', boxSizing: 'border-box', transition: 'border-color 0.2s' }
+const inpBase: React.CSSProperties   = { width: '100%', padding: 11, background: '#000', border: '1px solid #222', color: '#fff', borderRadius: 8, fontSize: 13, textAlign: 'center', outline: 'none', boxSizing: 'border-box', transition: 'border-color 0.2s' }
 const saveBtn: React.CSSProperties   = { width: '100%', padding: 16, color: 'white', border: 'none', borderRadius: 12, fontWeight: 'bold', fontSize: 16, transition: 'background 0.2s', position: 'relative' }

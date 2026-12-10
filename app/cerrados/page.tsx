@@ -848,7 +848,9 @@ export default function CerradosPage() {
                 {rows.map(r => {
                   const t = r.t
                   return (
-                    <tr key={t.id} style={trStyle}>
+                      <tr key={t.id} style={{ ...trStyle, transition: 'background 0.15s' }}
+                      onMouseEnter={e => { e.currentTarget.style.background = 'rgba(0,191,255,0.10)' }}
+                      onMouseLeave={e => { e.currentTarget.style.background = 'transparent' }}>
                       <td style={{ ...tdStyle, fontWeight: 'bold', color: '#00bfff' }}>{t.ticker}</td>
                       <td style={{ ...tdStyle, color: '#aaa', fontSize: 11 }}>{t.open_date ? fmtDay(t.open_date) : '—'}</td>
                       <td style={{ ...tdStyle, color: '#aaa', fontSize: 11 }}>{t.close_date ? fmtDay(t.close_date) : '—'}</td>
