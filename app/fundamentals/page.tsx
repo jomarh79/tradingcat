@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState, Fragment } from 'react'
 import { useSearchParams } from 'next/navigation'
 import AppShell from '../AppShell'
 import { BarChart2 } from 'lucide-react'
-
+import { useIsMobile } from '@/lib/useIsMobile'
 import { authedFetch } from "@/lib/authed-fetch";
 import { unaFilaPorAnio } from '@/lib/oficina/conexion/moneda-anual'
 
@@ -287,6 +287,7 @@ interface Ampliada { titulo: string; values: (number | null)[]; labels: string[]
 
 function GraficaAmpliada({ g, onClose }: { g: Ampliada; onClose: () => void }) {
   const [hover, setHover] = useState<number | null>(null)
+    const isMobile = useIsMobile()
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     window.addEventListener('keydown', onKey)
@@ -317,7 +318,8 @@ function GraficaAmpliada({ g, onClose }: { g: Ampliada; onClose: () => void }) {
           <div style={{ fontWeight: 900, fontSize: 15, color: '#00bfff' }}>{g.titulo}</div>
           <button onClick={onClose} aria-label="Cerrar" style={{ background: 'none', border: 'none', color: '#888', fontSize: 24, cursor: 'pointer', lineHeight: 1 }}>×</button>
         </div>
-        <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto', display: 'block' }}>
+         div style={{ overflowX: 'auto' }}>
+        <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', minWidth: isMobile ? 640 : undefined, height: 'auto', display: 'block' }}>
           {ticks.map((t, i) => (
             <g key={i}>
               <line x1={L} x2={W - R} y1={yOf(t)} y2={yOf(t)} stroke="#1a1a1a" />
@@ -329,7 +331,7 @@ function GraficaAmpliada({ g, onClose }: { g: Ampliada; onClose: () => void }) {
             const cx = L + slot * i + slot / 2
             const activa = hover === i
             return (
-              <g key={i} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
+                <g key={i} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} onClick={() => setHover(i)}>
                 <rect x={cx - slot / 2} y={T} width={slot} height={plotH} fill={activa ? 'rgba(255,255,255,0.05)' : 'transparent'} />
                 {v != null && Number.isFinite(v) && (
                   <>
@@ -342,10 +344,11 @@ function GraficaAmpliada({ g, onClose }: { g: Ampliada; onClose: () => void }) {
             )
           })}
         </svg>
+                </div>
         <div style={{ minHeight: 18, marginTop: 6, fontSize: 12, color: '#aaa', textAlign: 'center' }}>
           {hover !== null && g.values[hover] != null
             ? <>{g.labels[hover]}: <b style={{ color: '#fff' }}>{g.format(g.values[hover] as number)}</b>{cambio(hover) !== null && <> · vs año anterior <b style={{ color: (cambio(hover) as number) >= 0 ? '#22c55e' : '#f43f5e' }}>{fmtPercent(cambio(hover))}</b></>}</>
-            : 'Pasa el cursor sobre una barra para ver el detalle · Esc o clic fuera para cerrar'}
+            isMobile ? 'Toca una barra para ver el detalle · toca fuera para cerrar' : 'Pasa el cursor sobre una barra para ver el detalle · Esc o clic fuera para cerrar'
         </div>
       </div>
     </div>
@@ -359,6 +362,10 @@ function GraficaAmpliada({ g, onClose }: { g: Ampliada; onClose: () => void }) {
 function FundamentalsPageInner() {
   const searchParams = useSearchParams()
   const ticker = (searchParams.get('ticker') || '').toUpperCase()
+
+  const isMobile = useIsMobile()
+  // Columna de nombres más angosta en celular para dejar más espacio a los números
+  const labelCell: React.CSSProperties = { ...tdLabelStyle, ...(isMobile ? { minWidth: 104, maxWidth: 112, fontSize: 10, padding: '4px 5px' } : {}) }
 
   const [incomeData, setIncomeData] = useState<IncomeApiResponse | null>(null)
   const [daIndex, setDaIndex] = useState<DaIndex>(EMPTY_DA)
@@ -506,7 +513,7 @@ function FundamentalsPageInner() {
 
   return (
     <AppShell>
-      <div style={{ maxWidth: 1600, margin: '20px auto', padding: '0 14px', color: 'white' }}>
+        <div style={{ maxWidth: 1600, margin: isMobile ? '8px auto' : '20px auto', padding: isMobile ? '0 4px' : '0 14px', color: 'white' }}>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 18 }}>
           <BarChart2 size={20} color="#00bfff" />
@@ -557,7 +564,7 @@ function FundamentalsPageInner() {
                       {section.rows.map((row) => (
                         <Fragment key={row.label}>
                           <tr style={{ borderTop: '1px solid #151515', ...(section.tint ? tintRow : {}) }}>
-                            <td style={{ ...tdLabelStyle, position: 'sticky', left: 0, background: section.tint ? tintLabelBg : '#050505' }}>
+                            <td style={{ ...labelCell, position: 'sticky', left: 0, background: section.tint ? tintLabelBg : '#050505' }}>
                               {row.label}
                             </td>
                             {columns.map((c) => (
@@ -572,7 +579,7 @@ function FundamentalsPageInner() {
                           </tr>
                           {row.growth && (
                             <tr style={section.tint ? tintRow : undefined}>
-                              <td style={{ ...tdLabelStyle, position: 'sticky', left: 0, background: section.tint ? tintLabelBg : '#050505', color: '#555', fontStyle: 'italic' }}>
+                              <td style={{ ...labelCell, position: 'sticky', left: 0, background: section.tint ? tintLabelBg : '#050505', color: '#555', fontStyle: 'italic' }}>
                                 Crecimiento (Growth)
                               </td>
                               {columns.map((c, i) => {
