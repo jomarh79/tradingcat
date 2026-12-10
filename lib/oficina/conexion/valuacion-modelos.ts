@@ -7,6 +7,7 @@
 // Fuentes (las mismas rutas internas de la tarjeta): /api/fundamentals, /api/webull/income-statement y POST /api/chart-data. Solo lectura.
 import { leer, type DepsDatosReales } from '../agentes-ia/datos-reales';
 import { TIMEOUT_DATOS_MS } from '../agentes-ia/constantes';
+import { crearTasaAUsd, type TasaAUsd } from './conversion-usd';
 
 export const CRECIMIENTO_MINIMO = 0.04;
 export const CRECIMIENTO_MAXIMO = 0.12;
@@ -124,7 +125,7 @@ export function calcularValuacion(e: EntradaValuacion): ResultadoValuacion {
 }
 
 /** Lee las tres fuentes de la tarjeta. Lo que no se pueda leer queda null (la valuación declara su motivo; nunca se rellena). */
-export async function leerEntradaValuacion(deps: DepsDatosReales, ticker: string): Promise<{ entrada: Omit<EntradaValuacion, 'precio' | 'anios'>; avisos: string[] }> {
+export async function leerEntradaValuacion(deps: DepsDatosReales, ticker: string, tasaAUsd: TasaAUsd = crearTasaAUsd(), hoy: string = new Date().toISOString().slice(0, 10)): Promise<{ entrada: Omit<EntradaValuacion, 'precio' | 'anios'>; avisos: string[] }> {
   const s = encodeURIComponent(ticker);
   const cab = { Accept: 'application/json', Authorization: deps.authorization };
   const avisos: string[] = [];
@@ -149,7 +150,23 @@ export async function leerEntradaValuacion(deps: DepsDatosReales, ticker: string
   }
   const ttm = esObj(ij?.['ttm']) ? (ij!['ttm'] as Record<string, unknown>) : null;
   const fwd = esObj(ij?.['forwardEps']) ? (ij!['forwardEps'] as Record<string, unknown>) : null;
-  return { entrada: { eps_ttm: num(ttm?.['dilutedEps']), eps_forward: num(fwd?.['eps']), pe_actual: num(fj?.['pe']), historial, cierres }, avisos };
+  // v166 (caso NVO): Webull da el EPS TTM y el estimado en la moneda de reporte (NVO en DKK) y el precio cotiza en USD: multiplicar un EPS en DKK por un P/E en dólares daba ganancias absurdas (197 % al año).
+  // Se convierte a USD con el tipo de cambio de hoy; sin tasa el EPS queda sin dato (la valuación lo declara) en vez de inventarse. El historial de EPS ya llega en USD desde /api/fundamentals.
+  const moneda = typeof ttm?.['currency'] === 'string' && (ttm['currency'] as string).trim() !== '' ? (ttm['currency'] as string).trim().toUpperCase() : 'USD';
+  let epsTtm = num(ttm?.['dilutedEps']);
+  let epsFwd = num(fwd?.['eps']);
+  if (moneda !== 'USD' && (epsTtm !== null || epsFwd !== null)) {
+    const tasa = await tasaAUsd(moneda, hoy);
+    if (tasa === null) {
+      avisos.push(`Valuación: el EPS de Webull viene en ${moneda} y no hay tipo de cambio para convertirlo a USD; no se usa.`);
+      epsTtm = null; epsFwd = null;
+    } else {
+      if (epsTtm !== null) epsTtm = epsTtm * tasa;
+      if (epsFwd !== null) epsFwd = epsFwd * tasa;
+      avisos.push(`Valuación: el EPS de Webull viene en ${moneda}; se convirtió a USD con el tipo de cambio de hoy (1 ${moneda} = ${tasa.toFixed(4)} USD, Banco Central Europeo).`);
+    }
+  }
+  return { entrada: { eps_ttm: epsTtm, eps_forward: epsFwd, pe_actual: num(fj?.['pe']), historial, cierres }, avisos };
 }
 
 async function postChart(deps: DepsDatosReales, ticker: string): Promise<{ ok: true; json: unknown } | { ok: false; motivo: string }> {
