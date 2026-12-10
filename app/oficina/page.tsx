@@ -304,6 +304,7 @@ export default function OficinaPage() {
             salida: d.salida_pmp ? { hechas: d.salida_pmp.hechas, total: d.salida_pmp.total_salidas, siguiente: d.salida_pmp.siguiente, nivel: d.salida_pmp.nivel_siguiente, distancia: distanciaANivel(d.salida_pmp.precio_actual, d.salida_pmp.nivel_siguiente), exigida: d.salida_pmp.exigida ? `${d.salida_pmp.exigida.decision}${d.salida_pmp.exigida.porcentaje !== null ? ` ${d.salida_pmp.exigida.porcentaje}%` : ''}` : null } : null,
             revision: d.revision_pmp11 ? { resultado: d.revision_pmp11.resultado, anualizado_pct: d.revision_pmp11.anualizado_pct, minimo_pct: d.revision_pmp11.minimo_pct, deterioros: d.revision_pmp11.deterioros, sin_datos: d.revision_pmp11.sin_datos, motivos: d.revision_pmp11.motivos } : null,
             proyeccion_motivo: d.valuacion && d.valuacion.ganancia_anualizada_pct === null ? (d.valuacion.motivo ?? 'faltan datos') : null,
+            calidad: d.calidad_empresa ? { p3: d.calidad_empresa.fcf_consistente, p4: d.calidad_empresa.autofinanciado } : null,
             faltantes: [...d.datos_faltantes, ...d.datos_vencidos.map(x => `vencido: ${x}`)],
             motivos: d.motivos.map(m => `${m.codigo}: ${m.detalle}`),
           })
@@ -311,7 +312,7 @@ export default function OficinaPage() {
           return (
             <Seccion titulo={`${d.corrida.ticker ?? ''} en palabras simples`}>
               {r.lineas.map((l, i) => (
-                <div key={i} style={{ fontSize: 13, marginBottom: 5, color: l.titulo === 'Resultado' ? colorDecision(d.corrida.decision) : (l.titulo === 'Revisión semestral' && l.texto.startsWith('toca REVISAR')) || l.titulo === 'Marca de vigilancia' ? C.danger : '#ddd', fontWeight: l.titulo === 'Resultado' || l.titulo === 'Marca de vigilancia' || (l.titulo === 'Revisión semestral' && l.texto.startsWith('toca REVISAR')) ? 700 : 400 }}>
+                <div key={i} style={{ fontSize: 13, marginBottom: 5, color: l.titulo === 'Resultado' || l.titulo === 'Por qué se vende' ? colorDecision(d.corrida.decision) : (l.titulo === 'Revisión semestral' && l.texto.startsWith('toca REVISAR')) || l.titulo === 'Marca de vigilancia' ? C.danger : '#ddd', fontWeight: l.titulo === 'Resultado' || l.titulo === 'Marca de vigilancia' || (l.titulo === 'Revisión semestral' && l.texto.startsWith('toca REVISAR')) ? 700 : 400 }}>
                   <b>{l.titulo}:</b> {l.texto}
                 </div>
               ))}

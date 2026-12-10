@@ -59,3 +59,20 @@ describe('resumenSimple revisión semestral', () => {
     expect(resumenSimple({ decision: 'MANTENER', tipo_evaluacion: 'posicion_abierta', revision: { resultado: 'no_evaluable', anualizado_pct: 19.5, minimo_pct: 10, deterioros: 0, sin_datos: 3, motivos: ['Fundamentales no evaluables'] } }).lineas[0]!.texto).toContain('3 de 4 revisiones');
   });
 });
+
+describe('v167: «Por qué se vende»', () => {
+  const base = { decision: 'VENDER', tipo_evaluacion: 'posicion_abierta' } as const;
+  it('pregunta 4: dice que las ganancias se las come la deuda con los años', () => {
+    const r = resumenSimple({ ...base, calidad: { p3: { estado: 'cumple', texto: 'ok' }, p4: { estado: 'advertencia', texto: 'En los últimos 3 años: 0 con flujo de caja libre negativo y 2 con entrada neta grande de dinero por deuda o acciones (más del 50% de su flujo de caja libre).' } } });
+    const l = r.lineas.find(x => x.titulo === 'Por qué se vende');
+    expect(l?.texto).toContain('pregunta 4');
+    expect(l?.texto).toContain('en 2 de los últimos 3 años');
+    expect(l?.texto).toContain('se las come la deuda');
+    expect(l?.texto).not.toContain('salió negativo');
+  });
+  it('pregunta 3 incumple: la nombra; sin problemas no aparece; en una compra tampoco', () => {
+    expect(resumenSimple({ ...base, calidad: { p3: { estado: 'incumple', texto: 'positivo en 1 de 5 años' }, p4: null } }).lineas.find(x => x.titulo === 'Por qué se vende')?.texto).toContain('pregunta 3');
+    expect(resumenSimple({ ...base, calidad: { p3: { estado: 'cumple', texto: '' }, p4: { estado: 'cumple', texto: '' } } }).lineas.find(x => x.titulo === 'Por qué se vende')).toBeUndefined();
+    expect(resumenSimple({ decision: 'ESPERAR', tipo_evaluacion: 'nueva_posicion', calidad: { p4: { estado: 'advertencia', texto: '' } } }).lineas.find(x => x.titulo === 'Por qué se vende')).toBeUndefined();
+  });
+});

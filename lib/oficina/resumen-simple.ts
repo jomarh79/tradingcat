@@ -17,6 +17,8 @@ export interface EntradaResumenSimple {
   salida?: { hechas: number | null; total: number | null; siguiente: number | null; nivel: string | null; distancia: string | null; exigida: string | null } | null;
   /** Revisión semestral PMP-11 calculada en la corrida (PMP con posición). */
   revision?: { resultado: string; anualizado_pct: number | null; minimo_pct: number; deterioros: number; sin_datos: number; motivos: string[] } | null;
+  /** Preguntas 3 y 4 del filtro de calidad (datos duros que planean la salida total en una venta). */
+  calidad?: { p3?: { estado: string | null; texto: string | null } | null; p4?: { estado: string | null; texto: string | null } | null } | null;
   faltantes?: string[];
   motivos?: string[];
 }
@@ -104,6 +106,21 @@ export function resumenSimple(e: EntradaResumenSimple): { lineas: LineaResumen[]
       : '';
     resultado = `${e.decision}${motivo ? '. ' + motivo : '.'}`;
     L.push({ titulo: 'Resultado', texto: resultado });
+    // v167: en una venta, decir en palabras simples cuál pregunta de calidad la causó (la 3 o la 4)
+    if ((e.decision === 'VENDER' || e.decision === 'REDUCIR') && e.calidad) {
+      const razones: string[] = [];
+      const p4 = e.calidad.p4;
+      if (p4?.estado === 'advertencia') {
+        const m = /(\d+) con flujo de caja libre negativo y (\d+) con entrada neta/.exec(p4.texto ?? '');
+        const neg = m ? Number(m[1]) : 0, ent = m ? Number(m[2]) : 0;
+        razones.push(m
+          ? `su crecimiento no se financia solo (pregunta 4): en ${ent} de los últimos 3 años le entró por deuda o acciones más de la mitad de lo que genera de efectivo${neg > 0 ? ` y en ${neg} su flujo de caja libre salió negativo` : ''}. Las ganancias se las come la deuda.`
+          : 'su crecimiento no se financia solo (pregunta 4): depende de deuda o de nuevos accionistas. Las ganancias se las come la deuda.');
+      }
+      const p3 = e.calidad.p3;
+      if (p3?.estado === 'incumple') razones.push(`no genera efectivo de forma consistente (pregunta 3): ${p3.texto ?? 'incumple'}`);
+      if (razones.length > 0) L.push({ titulo: 'Por qué se vende', texto: razones.join(' Además, ') });
+    }
     if (e.decision === 'NO_EVALUABLE') {
       const por = [...(e.faltantes ?? []).slice(0, 3), ...(e.motivos ?? []).slice(0, 2)];
       L.push({ titulo: 'Por qué no se pudo evaluar', texto: por.length > 0 ? por.join(' · ') : 'la corrida no guardó el motivo; vuelve a correr el ▶ y, si se repite, revisa el detalle técnico.' });
