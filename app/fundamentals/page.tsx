@@ -318,7 +318,7 @@ function GraficaAmpliada({ g, onClose }: { g: Ampliada; onClose: () => void }) {
           <div style={{ fontWeight: 900, fontSize: 15, color: '#00bfff' }}>{g.titulo}</div>
           <button onClick={onClose} aria-label="Cerrar" style={{ background: 'none', border: 'none', color: '#888', fontSize: 24, cursor: 'pointer', lineHeight: 1 }}>×</button>
         </div>
-         div style={{ overflowX: 'auto' }}>
+          <div style={{ overflowX: 'auto' }}>
         <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', minWidth: isMobile ? 640 : undefined, height: 'auto', display: 'block' }}>
           {ticks.map((t, i) => (
             <g key={i}>
@@ -346,9 +346,9 @@ function GraficaAmpliada({ g, onClose }: { g: Ampliada; onClose: () => void }) {
         </svg>
                 </div>
         <div style={{ minHeight: 18, marginTop: 6, fontSize: 12, color: '#aaa', textAlign: 'center' }}>
-          {hover !== null && g.values[hover] != null
+                    {hover !== null && g.values[hover] != null
             ? <>{g.labels[hover]}: <b style={{ color: '#fff' }}>{g.format(g.values[hover] as number)}</b>{cambio(hover) !== null && <> · vs año anterior <b style={{ color: (cambio(hover) as number) >= 0 ? '#22c55e' : '#f43f5e' }}>{fmtPercent(cambio(hover))}</b></>}</>
-            isMobile ? 'Toca una barra para ver el detalle · toca fuera para cerrar' : 'Pasa el cursor sobre una barra para ver el detalle · Esc o clic fuera para cerrar'
+            : isMobile ? 'Toca una barra para ver el detalle · toca fuera para cerrar' : 'Pasa el cursor sobre una barra para ver el detalle · Esc o clic fuera para cerrar'}
         </div>
       </div>
     </div>
