@@ -3,8 +3,8 @@
 import { useState, useEffect, useMemo } from "react"
 import { supabase } from "@/lib/supabase"
 import { usePrivacy } from "@/lib/PrivacyContext"
-import { Trash2, Pencil, X, ChevronRight } from "lucide-react"
-import AiInsightPanel from "./AiInsightPanel"
+import { useIsMobile } from "@/lib/useIsMobile"
+import { Trash2, Pencil, X } from "lucide-react"
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 const r2 = (n: number) => Math.round(n * 100) / 100 + 0
@@ -128,6 +128,9 @@ const Paw = ({ color = '#555', size = 14 }: { color?: string; size?: number }) =
 
 export default function TradeManagerModal({ trade, onClose, onRefresh }: TradeManagerModalProps) {
   const { money, shares } = usePrivacy()
+  const isMobile = useIsMobile()
+  // En el celular los campos miden 16px (evita el zoom de iOS al tocarlos) y son un poco más altos
+  const input: React.CSSProperties = { ...inputBase, ...(isMobile ? { fontSize: 16, padding: 12 } : {}) }
 
   // Posición confirmada en la BD (los pendientes se aplican encima)
   const [base, setBase] = useState<Calc & { avg: number }>({
@@ -145,7 +148,6 @@ export default function TradeManagerModal({ trade, onClose, onRefresh }: TradeMa
   const [isSaving,    setIsSaving]    = useState(false)
   const [editing,     setEditing]     = useState<HistoryItem | null>(null)
   const [closingMode, setClosingMode] = useState(false)
-  const [showAI,      setShowAI]      = useState(false)
 
   const [stop, setStop] = useState(trade.stop_loss     ? String(trade.stop_loss)     : '')
   const [tp1,  setTp1]  = useState(trade.take_profit_1 ? String(trade.take_profit_1) : '')
@@ -516,100 +518,151 @@ export default function TradeManagerModal({ trade, onClose, onRefresh }: TradeMa
     cursor:  closingMode || isSaving ? 'not-allowed' : 'pointer',
   })
 
+  const resumen = [
+    { label: 'Acciones',         value: shares(proj.qty), color: undefined as string | undefined },
+    { label: 'Precio avg (USD)', value: money(avg),       color: undefined },
+    { label: 'Capital (USD)',    value: money(proj.cap),  color: undefined },
+    { label: 'PnL realizado',    value: money(proj.pnl),  color: proj.pnl >= 0 ? '#22c55e' : '#ef4444' },
+  ]
+  const targetLabels = ['Stop loss', 'TP 1', 'TP 2', 'TP 3']
+  const touchBtn: React.CSSProperties = isMobile ? { padding: 14, fontSize: 14 } : {}
+
   return (
     <div style={overlay}>
-      <div style={{ display: 'flex', alignItems: 'stretch', maxHeight: '92vh' }}>
+      <div style={isMobile ? { display: 'flex', flexDirection: 'column', alignItems: 'stretch', maxHeight: '92vh', width: '94vw' } : { display: 'flex', alignItems: 'stretch', maxHeight: '92vh' }}>
         <div style={{
           ...modal,
-          height: '100%',
-          borderRadius: showAI ? '12px 0 0 12px' : '12px',
-          borderRight:  showAI ? 'none' : '1px solid #333',
+          height: isMobile ? 'auto' : '100%',
+          borderRadius: 12,
+          border: '1px solid #333',
+          ...(isMobile ? { width: '100%', padding: 14, boxSizing: 'border-box' } : {}),
         }}>
 
           {/* HEADER */}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #1a1a1a', paddingBottom: 12, marginBottom: 16 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <Paw color="#00bfff" size={16} />
-              <h2 style={{ margin: 0, fontSize: 18 }}>
+              <h2 style={{ margin: 0, fontSize: isMobile ? 16 : 18 }}>
                 Gestión: <span style={{ color: '#00bfff' }}>{trade.ticker}</span>
               </h2>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 8 : 16 }}>
               {editing && <span style={{ color: '#eab308', fontWeight: 'bold', fontSize: 11 }}>Modo edición</span>}
 
-              <button
-                onClick={() => setShowAI(v => !v)}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: 5,
-                  background: showAI ? 'rgba(0,191,255,0.1)' : '#111',
-                  border: `1px solid ${showAI ? 'rgba(0,191,255,0.3)' : '#222'}`,
-                  color: showAI ? '#00bfff' : '#666',
-                  borderRadius: 6, padding: '4px 10px', cursor: 'pointer',
-                  fontSize: 10, fontWeight: 700, transition: 'all 0.2s',
-                }}
-              >
-                Resumen
-                <ChevronRight size={10} style={{ transform: showAI ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }} />
-              </button>
-
-              <button onClick={onClose} style={{ background: 'none', border: 'none', color: '#555', cursor: 'pointer' }}>
+              <button onClick={onClose} aria-label="Cerrar" style={{ background: 'none', border: 'none', color: '#555', cursor: 'pointer', padding: isMobile ? 8 : 0 }}>
                 <X size={18} />
               </button>
             </div>
           </div>
 
           {/* RESUMEN */}
-          <div style={rowLabels4Col}>
-            <div>Acciones</div><div>Precio avg (USD)</div><div>Capital (USD)</div><div>PnL realizado</div>
-          </div>
-          <div style={rowValues4Col}>
-            <div style={valBoxLarge}>{shares(proj.qty)}</div>
-            <div style={valBoxLarge}>{money(avg)}</div>
-            <div style={valBoxLarge}>{money(proj.cap)}</div>
-            <div style={{ ...valBoxLarge, color: proj.pnl >= 0 ? '#22c55e' : '#ef4444' }}>{money(proj.pnl)}</div>
-          </div>
+          {isMobile ? (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
+              {resumen.map(r => (
+                <div key={r.label} style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 9, color: '#555', textTransform: 'uppercase', marginBottom: 5, letterSpacing: 0.5 }}>{r.label}</div>
+                  <div style={{ ...valBoxLarge, padding: 11, fontSize: 14, color: r.color }}>{r.value}</div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <>
+              <div style={rowLabels4Col}>
+                <div>Acciones</div><div>Precio avg (USD)</div><div>Capital (USD)</div><div>PnL realizado</div>
+              </div>
+              <div style={rowValues4Col}>
+                <div style={valBoxLarge}>{shares(proj.qty)}</div>
+                <div style={valBoxLarge}>{money(avg)}</div>
+                <div style={valBoxLarge}>{money(proj.cap)}</div>
+                <div style={{ ...valBoxLarge, color: proj.pnl >= 0 ? '#22c55e' : '#ef4444' }}>{money(proj.pnl)}</div>
+              </div>
+            </>
+          )}
 
           {/* TARGETS */}
-          <div style={{ ...rowLabels4Col, marginTop: 18 }}>
-            <div>Stop loss</div><div>TP 1</div><div>TP 2</div><div>TP 3</div>
-          </div>
-          <div style={rowTargetsExtended}>
-            {targets.map(({ val, set, isStop }, i) => (
-              <div key={i} style={targetGroup}>
-                <input type="number" step="any" min="0" style={input} value={val} placeholder="—" onChange={e => set(e.target.value)} />
-                {renderPct(val, isStop)}
+          {isMobile ? (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12, marginTop: 16 }}>
+              {targets.map(({ val, set, isStop }, i) => (
+                <div key={i} style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 9, color: '#555', textTransform: 'uppercase', marginBottom: 5, letterSpacing: 0.5 }}>{targetLabels[i]}</div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <input type="number" step="any" min="0" inputMode="decimal" style={{ ...input, minWidth: 0 }} value={val} placeholder="—" onChange={e => set(e.target.value)} />
+                    <span style={{ flexShrink: 0 }}>{renderPct(val, isStop)}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <>
+              <div style={{ ...rowLabels4Col, marginTop: 18 }}>
+                <div>Stop loss</div><div>TP 1</div><div>TP 2</div><div>TP 3</div>
               </div>
-            ))}
-          </div>
+              <div style={rowTargetsExtended}>
+                {targets.map(({ val, set, isStop }, i) => (
+                  <div key={i} style={targetGroup}>
+                    <input type="number" step="any" min="0" style={input} value={val} placeholder="—" onChange={e => set(e.target.value)} />
+                    {renderPct(val, isStop)}
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
 
           {/* FORMULARIO OPERACIÓN */}
-          <div style={{ ...rowLabelsCustom, marginTop: 18 }}>
-            <div>Cant.</div><div>Precio ({currency})</div><div>Total ({currency})</div><div>Fecha</div><div>Comisión</div>
-          </div>
-          <div style={rowValuesCustom}>
-            <input style={input} value={actions} onChange={e => setActions(e.target.value)} placeholder="0" type="number" step="0.000001" min="0" readOnly={closingMode} />
-            <input style={input} value={price}   onChange={e => setPrice(e.target.value)}   placeholder="0.00" type="number" step="0.01" min="0" />
-            <div style={valBox}>{money(totalOp)}</div>
-            <input style={input} type="date" value={date} onChange={e => setDate(e.target.value)} />
-            <input style={input} value={commission} onChange={e => setCommission(e.target.value)} placeholder="0.00" type="number" step="0.01" min="0" />
-          </div>
+          {isMobile ? (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12, marginTop: 16 }}>
+              <div style={{ minWidth: 0 }}>
+                <label style={labelStyle}>CANT.</label>
+                <input style={input} value={actions} onChange={e => setActions(e.target.value)} placeholder="0" type="number" step="0.000001" min="0" inputMode="decimal" readOnly={closingMode} />
+              </div>
+              <div style={{ minWidth: 0 }}>
+                <label style={labelStyle}>PRECIO ({currency})</label>
+                <input style={input} value={price} onChange={e => setPrice(e.target.value)} placeholder="0.00" type="number" step="0.01" min="0" inputMode="decimal" />
+              </div>
+              <div style={{ minWidth: 0 }}>
+                <label style={labelStyle}>FECHA</label>
+                <input style={input} type="date" value={date} onChange={e => setDate(e.target.value)} />
+              </div>
+              <div style={{ minWidth: 0 }}>
+                <label style={labelStyle}>COMISIÓN</label>
+                <input style={input} value={commission} onChange={e => setCommission(e.target.value)} placeholder="0.00" type="number" step="0.01" min="0" inputMode="decimal" />
+              </div>
+              <div style={{ gridColumn: '1 / -1' }}>
+                <label style={labelStyle}>TOTAL ({currency})</label>
+                <div style={{ ...valBox, padding: 12, fontSize: 15, fontWeight: 'bold' }}>{money(totalOp)}</div>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div style={{ ...rowLabelsCustom, marginTop: 18 }}>
+                <div>Cant.</div><div>Precio ({currency})</div><div>Total ({currency})</div><div>Fecha</div><div>Comisión</div>
+              </div>
+              <div style={rowValuesCustom}>
+                <input style={input} value={actions} onChange={e => setActions(e.target.value)} placeholder="0" type="number" step="0.000001" min="0" readOnly={closingMode} />
+                <input style={input} value={price}   onChange={e => setPrice(e.target.value)}   placeholder="0.00" type="number" step="0.01" min="0" />
+                <div style={valBox}>{money(totalOp)}</div>
+                <input style={input} type="date" value={date} onChange={e => setDate(e.target.value)} />
+                <input style={input} value={commission} onChange={e => setCommission(e.target.value)} placeholder="0.00" type="number" step="0.01" min="0" />
+              </div>
+            </>
+          )}
 
           {/* BOTONES ACCIÓN */}
-          <div style={buttons}>
+          <div style={{ ...buttons, ...(isMobile ? { flexWrap: 'wrap' } : {}) }}>
             {editing ? (
               <>
-                <button style={{ ...saveBtn, background: '#eab308', color: '#000', opacity: isSaving ? 0.5 : 1 }} onClick={updateExecution} disabled={isSaving}>
+                <button style={{ ...saveBtn, ...touchBtn, background: '#eab308', color: '#000', opacity: isSaving ? 0.5 : 1 }} onClick={updateExecution} disabled={isSaving}>
                   {isSaving ? 'Actualizando...' : 'Actualizar registro'}
                 </button>
-                <button style={exitBtn} onClick={cancelEdit} disabled={isSaving}>Cancelar</button>
+                <button style={{ ...exitBtn, ...touchBtn }} onClick={cancelEdit} disabled={isSaving}>Cancelar</button>
               </>
             ) : (
               <>
-                <button style={opBtn(buyBtn)}  onClick={recomprar}    disabled={closingMode || isSaving}>Recompra</button>
-                <button style={opBtn(sellBtn)} onClick={ventaParcial} disabled={closingMode || isSaving}>Venta parcial</button>
+                <button style={{ ...opBtn(buyBtn), ...touchBtn }}  onClick={recomprar}    disabled={closingMode || isSaving}>Recompra</button>
+                <button style={{ ...opBtn(sellBtn), ...touchBtn }} onClick={ventaParcial} disabled={closingMode || isSaving}>Venta parcial</button>
                 <button
-                  style={{ ...closeBtn, border: closingMode ? '1px solid #f43f5e' : '1px solid #333', color: closingMode ? '#f43f5e' : '#888' }}
+                  style={{ ...closeBtn, ...touchBtn, ...(isMobile ? { flex: '1 1 100%' } : {}), border: closingMode ? '1px solid #f43f5e' : '1px solid #333', color: closingMode ? '#f43f5e' : '#888' }}
                   onClick={() => {
                     if (closingMode) { setClosingMode(false); setActions(""); return }
                     if (!(proj.qty > 0)) return alert('No hay acciones por cerrar')
@@ -623,7 +676,7 @@ export default function TradeManagerModal({ trade, onClose, onRefresh }: TradeMa
           </div>
 
           {/* MONEDA + T/C + RAZÓN DE CIERRE */}
-          <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', marginTop: 14 }}>
+          <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', marginTop: 14, flexWrap: isMobile ? 'wrap' : 'nowrap' }}>
             <div style={{ width: 90 }}>
               <label style={labelStyle}>Moneda</label>
               <select style={input} value={currency} onChange={e => setCurrency(e.target.value as 'USD' | 'MXN')}>
@@ -633,7 +686,7 @@ export default function TradeManagerModal({ trade, onClose, onRefresh }: TradeMa
             </div>
 
             {currency === 'MXN' && (
-              <div style={{ width: 130 }}>
+              <div style={isMobile ? { flex: 1, minWidth: 130 } : { width: 130 }}>
                 <label style={{ ...labelStyle, color: rateOk ? '#eab308' : '#f43f5e' }}>
                   {fxError ? 'T/C (ingrésalo)' : 'Valor dólar (T/C)'}
                 </label>
@@ -645,7 +698,7 @@ export default function TradeManagerModal({ trade, onClose, onRefresh }: TradeMa
             )}
 
             {closingMode && (
-              <div style={{ flex: 1 }}>
+              <div style={isMobile ? { flex: '1 1 100%' } : { flex: 1 }}>
                 <label style={{ ...labelStyle, color: '#f43f5e' }}>Razón de cierre</label>
                 <select
                   style={{ ...input, color: closeReason ? '#ffffff' : '#555', textAlign: 'left' }}
@@ -657,7 +710,7 @@ export default function TradeManagerModal({ trade, onClose, onRefresh }: TradeMa
               </div>
             )}
 
-            <div style={{ marginLeft: 'auto', background: '#000', border: '1px solid #1a1a1a', borderRadius: 6, padding: '10px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', minWidth: 160 }}>
+            <div style={{ marginLeft: 'auto', background: '#000', border: '1px solid #1a1a1a', borderRadius: 6, padding: '10px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', minWidth: 160, ...(isMobile ? { width: '100%', marginLeft: 0, boxSizing: 'border-box' } : {}) }}>
               <label style={{ ...labelStyle, color: '#00bfff', marginBottom: 0 }}>Equivalente USD</label>
               <div style={{ color: '#00bfff', fontSize: 15, fontWeight: 'bold', marginLeft: 12 }}>{money(totalOpUSD)}</div>
             </div>
@@ -670,13 +723,13 @@ export default function TradeManagerModal({ trade, onClose, onRefresh }: TradeMa
                 <Paw color="#555" size={11} /> Pendientes de guardar ({moves.length})
               </div>
               {moves.map((m, i) => (
-                <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: '#666', padding: '3px 0', borderBottom: '1px solid #111' }}>
+                <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 12, color: '#666', padding: isMobile ? '6px 0' : '3px 0', borderBottom: '1px solid #111' }}>
                   <span>{m.type} · {shares(m.q)} acc @ {money(m.pr)}{m.closeReason ? ` · ${m.closeReason}` : ''}</span>
                   <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <span style={{ color: m.amount >= 0 ? '#22c55e' : '#f43f5e' }}>{money(m.amount)}</span>
                     <button onClick={() => removeMove(i)} disabled={isSaving} title="Quitar"
-                      style={{ background: 'none', border: 'none', color: '#555', cursor: 'pointer', display: 'flex' }}>
-                      <X size={12} />
+                      style={{ background: 'none', border: 'none', color: '#555', cursor: 'pointer', display: 'flex', padding: isMobile ? 8 : 0 }}>
+                      <X size={isMobile ? 16 : 12} />
                     </button>
                   </span>
                 </div>
@@ -691,6 +744,41 @@ export default function TradeManagerModal({ trade, onClose, onRefresh }: TradeMa
               Historial de ejecuciones
             </h3>
           </div>
+          {isMobile ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 320, overflowY: 'auto', marginTop: 8 }}>
+              {history.map(h => (
+                <div key={h.id} style={{ background: '#080808', border: '1px solid #1a1a1a', borderRadius: 8, padding: '10px 12px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <div>
+                      <div style={{ fontSize: 12, fontWeight: 700, color: '#ccc' }}>{h.type}</div>
+                      <div style={{ fontSize: 10, color: '#555', marginTop: 1 }}>
+                        {parseDate(h.date).toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' })}
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center' }}>
+                      <button onClick={() => startEdit(h)} disabled={isSaving} aria-label="Editar"
+                        style={{ background: 'none', border: 'none', color: '#eab308', cursor: 'pointer', padding: 10, display: 'flex' }}>
+                        <Pencil size={16} />
+                      </button>
+                      {h.id !== 'apertura' && (
+                        <button onClick={() => deleteExecution(h)} disabled={isSaving} aria-label="Eliminar"
+                          style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', padding: 10, display: 'flex' }}>
+                          <Trash2 size={16} />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, marginTop: 6, fontSize: 12 }}>
+                    <div><div style={{ fontSize: 9, color: '#555' }}>CANT. @ PRECIO</div><span style={{ color: '#ccc' }}>{shares(h.actions)} @ {money(h.price)}</span></div>
+                    <div><div style={{ fontSize: 9, color: '#555' }}>COMISIÓN</div><span style={{ color: '#888' }}>{h.commission > 0 ? money(h.commission) : '—'}</span></div>
+                    <div><div style={{ fontSize: 9, color: '#555' }}>TOTAL NETO</div>
+                      <span style={{ fontWeight: 700, color: h.type === 'Recompra' || h.type === 'Apertura' ? '#22c55e' : '#ef4444' }}>{money(Math.abs(h.total))}</span>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
           <div style={historyBox}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
@@ -736,33 +824,20 @@ export default function TradeManagerModal({ trade, onClose, onRefresh }: TradeMa
               </tbody>
             </table>
           </div>
+          )}
 
           {/* GUARDAR */}
-          <div style={{ ...buttons, marginTop: 18 }}>
+          <div style={{ ...buttons, marginTop: 18, ...(isMobile ? { paddingBottom: 4 } : {}) }}>
             <button
               disabled={!canSave}
-              style={{ ...saveBtn, opacity: canSave ? 1 : 0.5, cursor: canSave ? 'pointer' : 'not-allowed' }}
+              style={{ ...saveBtn, ...touchBtn, opacity: canSave ? 1 : 0.5, cursor: canSave ? 'pointer' : 'not-allowed' }}
               onClick={guardar}>
               {isSaving ? 'Guardando...' : closingMode ? 'Confirmar cierre y guardar' : 'Guardar cambios'}
             </button>
-            <button style={exitBtn} onClick={onClose}>Salir</button>
+            <button style={{ ...exitBtn, ...touchBtn }} onClick={onClose}>Salir</button>
           </div>
 
         </div>
-
-        {/* Panel IA lateral */}
-        {showAI && (
-          <AiInsightPanel
-            ticker={trade.ticker}
-            country={trade.country}
-            sector={trade.sector}
-            subsector={trade.subsector}
-            rsi={trade.rsi}
-            entry_price={trade.entry_price}
-            quantity={trade.quantity}
-            onClose={() => setShowAI(false)}
-          />
-        )}
       </div>
     </div>
   )
@@ -780,7 +855,7 @@ const targetGroup: React.CSSProperties        = { display: 'flex', alignItems: '
 const rowLabelsCustom: React.CSSProperties    = { display: 'grid', gridTemplateColumns: '0.8fr 1fr 1.2fr 1.4fr 0.7fr', fontSize: 9, color: '#555', textTransform: 'uppercase', marginBottom: 6, textAlign: 'center', letterSpacing: 0.5 }
 const rowValuesCustom: React.CSSProperties    = { display: 'grid', gridTemplateColumns: '0.8fr 1fr 1.2fr 1.4fr 0.7fr', gap: 10 }
 const valBox: React.CSSProperties    = { background: '#000', padding: 10, borderRadius: 6, border: '1px solid #1a1a1a', textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13 }
-const input: React.CSSProperties     = { background: '#000', border: '1px solid #333', color: 'white', padding: 10, borderRadius: 6, textAlign: 'center', width: '100%', boxSizing: 'border-box', fontSize: 13, outline: 'none' }
+const inputBase: React.CSSProperties = { background: '#000', border: '1px solid #333', color: 'white', padding: 10, borderRadius: 6, textAlign: 'center', width: '100%', boxSizing: 'border-box', fontSize: 13, outline: 'none' }
 const labelStyle: React.CSSProperties = { display: 'block', fontSize: 9, color: '#555', marginBottom: 4, fontWeight: 'bold', letterSpacing: 0.5 }
 const buttons: React.CSSProperties   = { display: 'flex', gap: 10, marginTop: 20 }
 const buyBtn: React.CSSProperties    = { flex: 1, background: '#1b4332', color: '#22c55e', border: '1px solid #22c55e', padding: 12, borderRadius: 6, fontWeight: 'bold', cursor: 'pointer' }
