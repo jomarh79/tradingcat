@@ -10,6 +10,7 @@ import { FaSort, FaSortUp, FaSortDown, FaSync } from 'react-icons/fa'
 import { TrendingUp, Settings, Trash2, Star, BarChart2, FileText, Activity } from 'lucide-react'
 import BotonAnalizarOficina from "../watchlist/BotonAnalizarOficina"
 import IconosTicker from "../components/IconosTicker"
+import { colorFechaApertura } from "@/lib/oficina/color-fecha-apertura"
 import { useIconosCorridas } from "../components/useIconosCorridas"
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -500,6 +501,9 @@ const renderPrice = (trade: any, style: React.CSSProperties) =>
     )
   }
 
+  // v165: fecha de apertura con color según antigüedad cuando la posición va en pérdida (PCP y PMP)
+  const colorFecha = (trade: any) => colorFechaApertura(trade.open_date, trade.pnl, portfolios.find((p: any) => p.id === trade.portfolio_id)?.name)
+
   const PnlColor = (v: number) => (v >= 0 ? '#4caf50' : '#f44336')
 
   return (
@@ -661,7 +665,7 @@ const renderPrice = (trade: any, style: React.CSSProperties) =>
                           {trade.ticker}
                         </a>
                         <IconosTicker ticker={trade.ticker} trade={trade} portafolio={portfolios.find((p: any) => p.id === trade.portfolio_id)?.name} corrida={iconos[String(trade.ticker).toUpperCase()]} />
-                        <div style={{ fontSize: 10, color: '#555', marginTop: 1 }}>
+                        <div style={{ fontSize: 10, color: colorFecha(trade), marginTop: 1 }}>
                           {trade.open_date
                             ? parseDate(trade.open_date).toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: '2-digit' })
                             : '—'}
@@ -769,7 +773,7 @@ const renderPrice = (trade: any, style: React.CSSProperties) =>
                     <tr key={trade.id} className="fila-trade" style={{ background: rowBackground(trade), borderBottom: '1px solid #0a0a0a', opacity: deletingId === trade.id ? 0.4 : 1 }}>
 
                       {/* Fecha */}
-                      <td style={{ ...tdStyle, color: '#555', fontSize: '0.65rem' }}>
+                      <td style={{ ...tdStyle, color: colorFecha(trade), fontSize: '0.65rem' }}>
                         {trade.open_date
                           ? parseDate(trade.open_date).toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: '2-digit' })
                           : '—'}
