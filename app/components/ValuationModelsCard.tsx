@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { Calculator, RotateCcw } from 'lucide-react'
+import { useIsMobile } from '@/lib/useIsMobile'
 
 import { authedFetch } from "@/lib/authed-fetch";
 
@@ -99,6 +100,7 @@ interface ValuationModelsCardProps {
 ───────────────────────────────────────────────────────────── */
 
 export default function ValuationModelsCard({ ticker, currentPrice }: ValuationModelsCardProps) {
+  const isMobile = useIsMobile()
   const [loading, setLoading] = useState(true)
   const [fundamentals, setFundamentals] = useState<FundamentalsApiResponse | null>(null)
   const [income, setIncome] = useState<IncomeApiResponse | null>(null)
@@ -211,7 +213,7 @@ export default function ValuationModelsCard({ ticker, currentPrice }: ValuationM
       ) : noData ? (
         <div style={{ color: '#555', fontSize: 11 }}>Sin datos suficientes para valuar {ticker}.</div>
       ) : (
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11 }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: isMobile ? 13 : 11 }}>
           <tbody>
             <tr style={{ borderTop: '1px solid #151515' }}>
               <td style={{ padding: '4px 6px', color: '#aaa' }}>Múltiplos históricos (P/E Prom.)</td>
@@ -234,7 +236,7 @@ export default function ValuationModelsCard({ ticker, currentPrice }: ValuationM
 
             <tr style={{ borderTop: '2px solid #222' }}>
               <td colSpan={2} style={{ padding: '8px 6px 2px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                   <span style={{ fontSize: 8, color: '#555', textTransform: 'uppercase', letterSpacing: 0.5 }}>
                     Objetivo a {years} {yearsLabel} (proyección, no es "valor hoy")
                   </span>
@@ -244,15 +246,15 @@ export default function ValuationModelsCard({ ticker, currentPrice }: ValuationM
                       aria-label="Menos años"
                       disabled={years <= MIN_YEARS}
                       onClick={() => setYears((y) => clamp(y - 1, MIN_YEARS, MAX_YEARS))}
-                      style={{ ...yearBtn, opacity: years <= MIN_YEARS ? 0.35 : 1 }}
+                                            style={{ ...yearBtn, ...(isMobile ? { width: 38, height: 38, fontSize: 20 } : {}), opacity: years <= MIN_YEARS ? 0.35 : 1 }}
                     >−</button>
-                    <span style={{ fontSize: 10, color: C.accent, fontWeight: 700, minWidth: 14, textAlign: 'center' }}>{years}</span>
+                    <span style={{ fontSize: isMobile ? 14 : 10, color: C.accent, fontWeight: 700, minWidth: isMobile ? 22 : 14, textAlign: 'center' }}>{years}</span>
                     <button
                       type="button"
                       aria-label="Más años"
                       disabled={years >= MAX_YEARS}
                       onClick={() => setYears((y) => clamp(y + 1, MIN_YEARS, MAX_YEARS))}
-                      style={{ ...yearBtn, opacity: years >= MAX_YEARS ? 0.35 : 1 }}
+                      style={{ ...yearBtn, ...(isMobile ? { width: 38, height: 38, fontSize: 20 } : {}), opacity: years >= MAX_YEARS ? 0.35 : 1 }}
                     >+</button>
                   </div>
                 </div>
@@ -277,9 +279,9 @@ export default function ValuationModelsCard({ ticker, currentPrice }: ValuationM
                     value={customEps}
                     onChange={(e) => setCustomEps(e.target.value)}
                     style={{
-                      width: 70, background: '#000', color: isCustom ? C.accent : '#fff',
+                      width: isMobile ? 96 : 70, background: '#000', color: isCustom ? C.accent : '#fff',
                       border: `1px solid ${isCustom ? C.accent : '#333'}`, borderRadius: 4,
-                      padding: '3px 6px', fontSize: 11, textAlign: 'right', outline: 'none',
+                      padding: isMobile ? '9px 8px' : '3px 6px', fontSize: isMobile ? 16 : 11, textAlign: 'right', outline: 'none',
                     }}
                   />
                   {isCustom && (
@@ -288,7 +290,7 @@ export default function ValuationModelsCard({ ticker, currentPrice }: ValuationM
                       onClick={() => setCustomEps('')}
                       title="Volver al estimado del sistema"
                       aria-label="Volver al estimado del sistema"
-                      style={{ background: 'none', border: 'none', color: '#666', cursor: 'pointer', padding: 2, display: 'flex' }}
+                      style={{ background: 'none', border: 'none', color: '#666', cursor: 'pointer', padding: isMobile ? 10 : 2, display: 'flex' }}
                     >
                       <RotateCcw size={11} />
                     </button>

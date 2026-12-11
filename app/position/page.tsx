@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState, useRef } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import { usePrivacy } from '@/lib/PrivacyContext'
-
+import { useIsMobile } from '@/lib/useIsMobile'
 import AppShell from '../AppShell'
 import {
   Activity,
@@ -162,10 +162,11 @@ function Card({
   children: React.ReactNode
   gridColumn?: string
 }) {
+  const isMobile = useIsMobile()
   return (
     <div
       style={{
-        gridColumn,
+        gridColumn: isMobile ? '1 / -1' : gridColumn,
         background: C.card,
         border: `1px solid ${C.border}`,
         borderRadius: 12,
@@ -219,7 +220,7 @@ const chip: React.CSSProperties = {
 
 function PositionPageInner() {
   const { money, shares } = usePrivacy()
-
+  const isMobile = useIsMobile()
   const searchParams = useSearchParams()
   const ticker = (searchParams.get('ticker') || '').toUpperCase()
   const tradeId = searchParams.get('tradeId')
@@ -416,7 +417,7 @@ function PositionPageInner() {
 
   return (
     <AppShell>
-      <div style={{ maxWidth: 1300, margin: '20px auto', padding: '0 28px', color: 'white' }}>
+      <div style={{ maxWidth: 1300, margin: isMobile ? '8px auto' : '20px auto', padding: isMobile ? '0 6px' : '0 28px', color: 'white' }}>
 
         {/* ── HEADER ── */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 20, flexWrap: 'wrap' }}>
@@ -497,7 +498,7 @@ function PositionPageInner() {
             FILA 5: Historial
         ===================================================== */}
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(12, minmax(0, 1fr))', gap: 14 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'minmax(0, 1fr)' : 'repeat(12, minmax(0, 1fr))', gap: isMobile ? 10 : 14 }}>
 
           {/* ── POSICIÓN ── */}
           <Card title="Posición" icon={<DollarSign size={14} color={C.accent} />} gridColumn="span 3">
@@ -621,7 +622,7 @@ function PositionPageInner() {
           </Card>
 
           {/* ── VALUACIONES ── */}
-          <div style={{ gridColumn: 'span 3' }}>
+            <div style={{ gridColumn: isMobile ? '1 / -1' : 'span 3' }}>
             <ValuationModelsCard ticker={ticker} currentPrice={curPrice} />
           </div>
 
@@ -689,7 +690,7 @@ function PositionPageInner() {
           {detail?.profile?.description && (
             <div
               style={{
-                gridColumn: 'span 9',
+                gridColumn: isMobile ? '1 / -1' : 'span 9',
                 background: C.card,
                 border: `1px solid ${C.border}`,
                 borderRadius: 12,
@@ -752,7 +753,7 @@ function PositionPageInner() {
                     border: '1px solid #333',
                     borderRadius: 6,
                     padding: 10,
-                    fontSize: 12,
+                    fontSize: isMobile ? 16 : 12,
                     lineHeight: 1.6,
                     outline: 'none',
                     resize: 'none',
