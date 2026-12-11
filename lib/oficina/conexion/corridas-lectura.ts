@@ -74,6 +74,8 @@ export interface PlanSalidaPcp {
   senal_salida: boolean;
   /** v169: había señal de salida solo por un nivel, pero la posición no va en ganancia: no se vende. */
   senal_nivel_ignorada: boolean;
+  senal_nivel_recompra: boolean;
+  senales_salida: string[];
   faltantes: string[];
   exigida: { decision: string; porcentaje: number | null; detalle: string } | null;
 }
@@ -279,7 +281,7 @@ export function planSalidaPcpDe(ref: Record<string, unknown>): PlanSalidaPcp | n
     primera_salida_realizada: x['primera_salida_realizada'] === true, motivo: txt(x['motivo']), nivel_alcanzado: txt(x['nivel_alcanzado']),
     niveles: arr(x['niveles']).filter(esObj).map(n => ({ nivel: txt(n['nivel']), cumplido: n['cumplido'] === true })),
     stop: txt(x['stop']), zona_recompra: x['zona_recompra'] === true, recompras_restantes: num(x['recompras_restantes']),
-    senal_salida: x['senal_salida'] === true, senal_nivel_ignorada: x['senal_nivel_ignorada'] === true, faltantes: arr(x['faltantes']).map(textoCorto),
+    senal_salida: x['senal_salida'] === true, senal_nivel_ignorada: x['senal_nivel_ignorada'] === true, senal_nivel_recompra: x['senal_nivel_recompra'] === true, senales_salida: arr(x['senales_salida']).map(textoCorto), faltantes: arr(x['faltantes']).map(textoCorto),
     exigida: esObj(e) ? { decision: txt(e['decision']) ?? '', porcentaje: num(e['porcentaje']), detalle: textoCorto(e['detalle'] ?? '') } : null,
   };
 }

@@ -125,3 +125,14 @@ describe('v169: nivel ignorado por estar en pérdida', () => {
     expect(t).toContain('270.62');
   });
 });
+
+describe('v170: señal concreta y recompra por nivel', () => {
+  it('VENDER nombra la señal concreta', () => {
+    const t = resumenSimple({ decision: 'VENDER', tipo_evaluacion: 'posicion_abierta', salida_pcp: { motivo: 'senal_salida', nivel: null, exigida: { decision: 'VENDER', porcentaje: 100 }, senal_salida: true, senales: ['RSI_SOBRECOMPRA: RSI 78'] } }).lineas.find(x => x.titulo === 'Por qué se vende')?.texto;
+    expect(t).toContain('RSI_SOBRECOMPRA: RSI 78');
+  });
+  it('MANTENER con nivel y pérdida ≥10% sugiere recompra', () => {
+    const t = resumenSimple({ decision: 'MANTENER', tipo_evaluacion: 'posicion_abierta', salida_pcp: { motivo: null, nivel: null, exigida: null, senal_salida: true, nivel_ignorado: true, nivel_recompra: true, costo: '270', precio: '240' } }).lineas.find(x => x.titulo === 'Por qué se mantiene')?.texto;
+    expect(t).toContain('recompra');
+  });
+});

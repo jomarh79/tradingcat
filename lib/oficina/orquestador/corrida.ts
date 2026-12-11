@@ -612,6 +612,9 @@ export async function ejecutarCorrida(
       const cumplidasSalida: readonly string[] = tecnico?.detonantes?.[USO_SENAL_SALIDA]?.senales_cumplidas ?? [];
       const senal_salida_solo_nivel = senal_salida === true && cumplidasSalida.length > 0 && cumplidasSalida.every(x => x === 'RESISTENCIA_PASADA');
       salida_pcp = evaluarPlanSalidaPCP({ ...datos.salida_pcp, precio_actual: precioPcp, senal_salida, senal_salida_solo_nivel });
+      // v170: el detalle concreto de cada señal de salida cumplida (RSI, Mogalef, nivel con su precio y fecha).
+      const sigs = tecnico?.snapshot?.senales ?? [];
+      salida_pcp = { ...salida_pcp, senales_salida: sigs.filter(s => cumplidasSalida.includes(s.id)).map(s => `${s.id}: ${s.detalle}`) };
       for (const f of salida_pcp.faltantes) avisos.push(`salida_pcp: ${f}`);
       salida = { ...(datos.motor?.salida ?? {}), exigida: salida_pcp.exigida };
     }

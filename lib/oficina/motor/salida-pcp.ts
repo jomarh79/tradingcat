@@ -61,6 +61,10 @@ export interface ResultadoSalidaPCP {
   senal_salida: boolean;
   /** v169: había señal de salida solo por un nivel, pero la posición no va en ganancia: no se vende. */
   senal_nivel_ignorada: boolean;
+  /** v170: el nivel tocó con pérdida de 10% o más contra el costo promedio: oportunidad de recompra para promediar (no vende). */
+  senal_nivel_recompra: boolean;
+  /** v170: detalle de las señales de salida cumplidas (lo llena el orquestador). */
+  senales_salida: string[];
   faltantes: string[];
 }
 
@@ -79,7 +83,7 @@ export function evaluarPlanSalidaPCP(e: EntradaSalidaPCP): ResultadoSalidaPCP {
   const faltantes: string[] = [];
   const base = {
     precio_actual: e.precio_actual, compras: n, etapas: ne, costo_promedio: null as string | null, primera_salida_realizada: e.primera_salida_realizada,
-    niveles, stop, zona_recompra: false, recompras_restantes: null as number | null, senal_salida: e.senal_salida, senal_nivel_ignorada: false, faltantes,
+    niveles, stop, zona_recompra: false, recompras_restantes: null as number | null, senal_salida: e.senal_salida, senal_nivel_ignorada: false, senal_nivel_recompra: false, senales_salida: [] as string[], faltantes,
   };
   const sin = (): ResultadoSalidaPCP => ({ ...base, exigida: null, motivo: null, nivel_alcanzado: null });
   if (n === 0) return sin();
@@ -137,7 +141,9 @@ export function evaluarPlanSalidaPCP(e: EntradaSalidaPCP): ResultadoSalidaPCP {
     if (e.plan === 'una_compra' && stop !== null && precio <= dec(stop)) {
       return vender('stop', 'Plan de una compra: el precio tocó el stop', null);
     }
-    return nivelIgnorado ? { ...sin(), senal_nivel_ignorada: true } : sin();
+    // v170: con pérdida de 10% o más (cierre ≤ 90% del costo promedio) el nivel es oportunidad de recompra para promediar.
+    const lejos = precio * sumaCantidad * BigInt(10) <= sumaCosto * BigInt(9);
+    return nivelIgnorado ? { ...sin(), senal_nivel_ignorada: true, senal_nivel_recompra: lejos } : sin();
   }
 
   if (sumaCantidad === BigInt(0)) return sin();

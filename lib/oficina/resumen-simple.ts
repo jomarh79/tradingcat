@@ -16,7 +16,7 @@ export interface EntradaResumenSimple {
   /** Plan de salidas de PMP (posición abierta). */
   salida?: { hechas: number | null; total: number | null; siguiente: number | null; nivel: string | null; distancia: string | null; exigida: string | null; exigida_detalle?: string | null } | null;
   /** Salida de PCP (posición abierta): qué la exige y por qué. */
-  salida_pcp?: { motivo: string | null; nivel: string | null; exigida: { decision: string; porcentaje: number | null } | null; senal_salida: boolean; nivel_ignorado?: boolean; costo?: string | null; precio?: string | null } | null;
+  salida_pcp?: { motivo: string | null; nivel: string | null; exigida: { decision: string; porcentaje: number | null } | null; senal_salida: boolean; nivel_ignorado?: boolean; nivel_recompra?: boolean; senales?: string[]; costo?: string | null; precio?: string | null } | null;
   /** Revisión semestral PMP-11 calculada en la corrida (PMP con posición). */
   revision?: { resultado: string; anualizado_pct: number | null; minimo_pct: number; deterioros: number; sin_datos: number; motivos: string[] } | null;
   /** Preguntas 3 y 4 del filtro de calidad (datos duros que planean la salida total en una venta). */
@@ -51,7 +51,8 @@ function porQue(e: EntradaResumenSimple, relPer: string | null, g: number | null
   if (d === 'VENDER' || d === 'REDUCIR') {
     const razones: string[] = [];
     const sp = e.salida_pcp;
-    if (sp?.exigida) razones.push((MOTIVO_SALIDA_PCP[sp.motivo ?? '']?.(sp.nivel) ?? `una condición de salida de tu plan se cumple (${sp.exigida.decision}${sp.exigida.porcentaje !== null ? ` ${sp.exigida.porcentaje}%` : ''})`));
+    if (sp?.exigida && sp.motivo === 'senal_salida' && sp.senales && sp.senales.length > 0) razones.push(`hay señal de salida y solo tienes una compra, se propone vender el 100%. Señal: ${sp.senales.join('; ')}`);
+    else if (sp?.exigida) razones.push((MOTIVO_SALIDA_PCP[sp.motivo ?? '']?.(sp.nivel) ?? `una condición de salida de tu plan se cumple (${sp.exigida.decision}${sp.exigida.porcentaje !== null ? ` ${sp.exigida.porcentaje}%` : ''})`));
     if (e.salida?.exigida) razones.push(e.salida.exigida_detalle ? `se cumple una condición de salida de tu plan: ${e.salida.exigida_detalle}` : `hoy toca revisar una salida: ${e.salida.exigida}`);
     const p4 = e.calidad?.p4;
     if (p4?.estado === 'advertencia') {
@@ -67,7 +68,7 @@ function porQue(e: EntradaResumenSimple, relPer: string | null, g: number | null
   }
   if (d === 'MANTENER') {
     const t: string[] = ['hoy no se cumple ninguna condición para vender'];
-    if (e.salida_pcp?.nivel_ignorado) t.push(`el precio está en un nivel donde ya se frenó antes, pero tu posición no va en ganancia (costo promedio ${e.salida_pcp.costo ?? '—'}, precio ${e.salida_pcp.precio ?? '—'}): un nivel solo da venta con ganancia`);
+    if (e.salida_pcp?.nivel_ignorado) t.push(`el precio está en un nivel donde ya se frenó antes, pero tu posición no va en ganancia (costo promedio ${e.salida_pcp.costo ?? '—'}, precio ${e.salida_pcp.precio ?? '—'}): un nivel solo da venta con ganancia${e.salida_pcp.nivel_recompra ? '. Además estás 10% o más por debajo de tu costo promedio: es una oportunidad para considerar una recompra y promediar (lánzala con el ▶ de recompra; sigue sujeta a las reglas de siempre)' : ''}`);
     else if (e.salida_pcp && !e.salida_pcp.senal_salida) t.push('no hay señal de salida');
     if (e.calidad?.p3?.estado === 'cumple' || e.calidad?.p4?.estado === 'cumple') t.push('la empresa no falla ninguna pregunta de calidad');
     const r = e.recompra?.condicion;

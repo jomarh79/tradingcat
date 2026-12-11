@@ -175,6 +175,12 @@ describe('v169 (caso CI): un nivel (RESISTENCIA_PASADA) solo vende con ganancia'
   it('si hay otra señal de salida (RSI o Mogalef), vende aunque esté en pérdida', () => {
     expect(evaluarPlanSalidaPCP(ci({ senal_salida_solo_nivel: false })).exigida).toMatchObject({ decision: 'VENDER', porcentaje: 100 });
   });
+  it('v170: con pérdida de 10% o más el nivel es oportunidad de recompra; con -2% no', () => {
+    expect(evaluarPlanSalidaPCP(ci({ precio_actual: '243' })).senal_nivel_recompra).toBe(true);
+    expect(evaluarPlanSalidaPCP(ci({ precio_actual: '243.55' })).senal_nivel_recompra).toBe(true);
+    expect(evaluarPlanSalidaPCP(ci({ precio_actual: '250' })).senal_nivel_recompra).toBe(false);
+    expect(evaluarPlanSalidaPCP(ci({})).senal_nivel_recompra).toBe(false);
+  });
   it('un TP1 alcanzado o el stop siguen vendiendo', () => {
     const niveles = [N('268'), N(null), N(null)] as const;
     expect(evaluarPlanSalidaPCP(ci({ niveles })).exigida).toMatchObject({ decision: 'VENDER' });
