@@ -81,7 +81,7 @@ export default function IconosTicker({ ticker, trade, portafolio, corrida }: {
             {res?.lineas.map((l, i) => {
               const rojo = l.titulo === 'Marca de vigilancia' || (l.titulo === 'Revisión semestral' && l.texto.startsWith('toca REVISAR'))
               return (
-                <div key={i} style={{ fontSize: 13, marginBottom: 5, color: l.titulo === 'Resultado' ? d.color : rojo ? '#f43f5e' : '#ddd', fontWeight: l.titulo === 'Resultado' || rojo ? 700 : 400 }}>
+                <div key={i} style={{ fontSize: 13, marginBottom: 5, color: l.titulo === 'Resultado' || l.titulo.startsWith('Por qué se ') || l.titulo === 'Por qué bajo vigilancia' ? d.color : rojo ? '#f43f5e' : '#ddd', fontWeight: l.titulo === 'Resultado' || l.titulo.startsWith('Por qué se ') || l.titulo === 'Por qué bajo vigilancia' || rojo ? 700 : 400 }}>
                   <b>{l.titulo}:</b> {l.texto}
                 </div>
               )

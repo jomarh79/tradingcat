@@ -76,3 +76,44 @@ describe('v167: «Por qué se vende»', () => {
     expect(resumenSimple({ decision: 'ESPERAR', tipo_evaluacion: 'nueva_posicion', calidad: { p4: { estado: 'advertencia', texto: '' } } }).lineas.find(x => x.titulo === 'Por qué se vende')).toBeUndefined();
   });
 });
+
+describe('v168: «por qué» en vender, mantener, recomprar y bajo vigilancia', () => {
+  const ci = { decision: 'VENDER', tipo_evaluacion: 'posicion_abierta', salida_pcp: { motivo: 'senal_salida', nivel: null, exigida: { decision: 'VENDER', porcentaje: 100 }, senal_salida: true },
+    calidad: { p3: { estado: 'cumple', texto: '' }, p4: { estado: 'cumple', texto: '' } } } as const;
+  const linea = (e: Parameters<typeof resumenSimple>[0], t: string) => resumenSimple(e).lineas.find(x => x.titulo === t)?.texto;
+  it('CI (PCP): la venta se explica por la señal de salida, aunque las preguntas de calidad estén bien', () => {
+    const t = linea(ci as never, 'Por qué se vende');
+    expect(t).toContain('señal de salida técnica');
+    expect(t).toContain('solo tienes una compra');
+    expect(t).toContain('la Oficina nunca vende sola');
+    expect(t).not.toContain('pregunta 4');
+  });
+  it('venta por nivel de salida, stop y por calidad juntas', () => {
+    expect(linea({ ...ci, salida_pcp: { ...ci.salida_pcp, motivo: 'nivel_planeado', nivel: 'TP1 = 316' } } as never, 'Por qué se vende')).toContain('TP1 = 316');
+    expect(linea({ ...ci, salida_pcp: { ...ci.salida_pcp, motivo: 'stop' } } as never, 'Por qué se vende')).toContain('tocó tu stop');
+    const t = linea({ ...ci, calidad: { p3: { estado: 'incumple', texto: 'positivo en 2 de 5 años.' }, p4: { estado: 'cumple', texto: '' } } } as never, 'Por qué se vende');
+    expect(t).toContain('Además, no genera efectivo');
+  });
+  it('PMP: usa el detalle de la salida exigida', () => {
+    const t = linea({ decision: 'VENDER', tipo_evaluacion: 'posicion_abierta', salida: { hechas: 0, total: 2, siguiente: 1, nivel: '63', distancia: null, exigida: 'VENDER 25%', exigida_detalle: 'El precio llegó al nivel 63' } } as never, 'Por qué se vende');
+    expect(t).toContain('El precio llegó al nivel 63');
+  });
+  it('MANTENER explica que no hay condición de salida ni problema de calidad', () => {
+    const t = linea({ decision: 'MANTENER', tipo_evaluacion: 'posicion_abierta', salida_pcp: { motivo: null, nivel: null, exigida: null, senal_salida: false }, calidad: { p3: { estado: 'cumple', texto: '' }, p4: null } } as never, 'Por qué se mantiene');
+    expect(t).toContain('ninguna condición para vender');
+    expect(t).toContain('no hay señal de salida');
+    expect(t).toContain('no falla ninguna pregunta de calidad');
+  });
+  it('RECOMPRAR junta señales, tu regla, valuación y proyección', () => {
+    const t = linea({ decision: 'RECOMPRAR', tipo_evaluacion: 'recompra', recompra: { disparada: true, senales: ['RSI_SOBREVENTA'], condicion: { permitida: true, en_perdida: true, venta_parcial_con_ganancia: false } }, per: { actual: 10, promedio: 15, relacion: 'por_debajo' }, ganancia_anualizada_pct: 20 } as never, 'Por qué se recompra');
+    expect(t).toContain('sobreventa');
+    expect(t).toContain('va perdiendo');
+    expect(t).toContain('barata');
+    expect(t).toContain('Tú autorizas');
+  });
+  it('MANTENER_BAJO_VIGILANCIA cita la revisión semestral', () => {
+    const t = linea({ decision: 'MANTENER_BAJO_VIGILANCIA', tipo_evaluacion: 'posicion_abierta', revision: { resultado: 'revisar_venta_100', anualizado_pct: -5, minimo_pct: 10, deterioros: 0, sin_datos: 0, motivos: ['rinde -5% al año, menos del 10%'] } } as never, 'Por qué bajo vigilancia');
+    expect(t).toContain('revisión semestral');
+    expect(t).toContain('primeras en venderse');
+  });
+});

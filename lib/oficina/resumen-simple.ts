@@ -14,7 +14,9 @@ export interface EntradaResumenSimple {
   /** Si hay modelo de valuación pero no se pudo calcular la ganancia anualizada: el motivo que dio el código. */
   proyeccion_motivo?: string | null;
   /** Plan de salidas de PMP (posición abierta). */
-  salida?: { hechas: number | null; total: number | null; siguiente: number | null; nivel: string | null; distancia: string | null; exigida: string | null } | null;
+  salida?: { hechas: number | null; total: number | null; siguiente: number | null; nivel: string | null; distancia: string | null; exigida: string | null; exigida_detalle?: string | null } | null;
+  /** Salida de PCP (posición abierta): qué la exige y por qué. */
+  salida_pcp?: { motivo: string | null; nivel: string | null; exigida: { decision: string; porcentaje: number | null } | null; senal_salida: boolean } | null;
   /** Revisión semestral PMP-11 calculada en la corrida (PMP con posición). */
   revision?: { resultado: string; anualizado_pct: number | null; minimo_pct: number; deterioros: number; sin_datos: number; motivos: string[] } | null;
   /** Preguntas 3 y 4 del filtro de calidad (datos duros que planean la salida total en una venta). */
@@ -34,6 +36,62 @@ const SENAL: Record<string, string> = {
   MOGALEF_BANDA_INFERIOR: 'el precio tocó el piso de su rango normal',
   REBOTE_SMA_100_200: 'el precio rebotó en su promedio de 100 o 200 días',
 };
+
+const MOTIVO_SALIDA_PCP: Record<string, (nivel: string | null) => string> = {
+  senal_salida: () => 'hay una señal de salida técnica y solo tienes una compra: se propone vender el 100%',
+  nivel_planeado: n => `el precio llegó a tu nivel de salida${n ? ` (${n})` : ''}: se propone vender`,
+  stop: () => 'el precio tocó tu stop: se propone salir',
+  salto_sesion: () => 'el precio subió más de 10% en la sesión y estás en ganancia: se propone vender (después de un alza así suele caer)',
+  costo_promedio: () => 'el precio ya supera tu costo promedio: se propone la primera salida del 50%',
+};
+
+/** v168: la razón de la decisión en una posición abierta o recompra. Solo redacta lo que el código ya calculó. */
+function porQue(e: EntradaResumenSimple, relPer: string | null, g: number | null, minimo: number): LineaResumen | null {
+  const d = e.decision;
+  if (d === 'VENDER' || d === 'REDUCIR') {
+    const razones: string[] = [];
+    const sp = e.salida_pcp;
+    if (sp?.exigida) razones.push((MOTIVO_SALIDA_PCP[sp.motivo ?? '']?.(sp.nivel) ?? `una condición de salida de tu plan se cumple (${sp.exigida.decision}${sp.exigida.porcentaje !== null ? ` ${sp.exigida.porcentaje}%` : ''})`));
+    if (e.salida?.exigida) razones.push(e.salida.exigida_detalle ? `se cumple una condición de salida de tu plan: ${e.salida.exigida_detalle}` : `hoy toca revisar una salida: ${e.salida.exigida}`);
+    const p4 = e.calidad?.p4;
+    if (p4?.estado === 'advertencia') {
+      const m = /(\d+) con flujo de caja libre negativo y (\d+) con entrada neta/.exec(p4.texto ?? '');
+      const neg = m ? Number(m[1]) : 0, ent = m ? Number(m[2]) : 0;
+      razones.push(m
+        ? `su crecimiento no se financia solo (pregunta 4): en ${ent} de los últimos 3 años le entró por deuda o acciones más de la mitad de lo que genera de efectivo${neg > 0 ? ` y en ${neg} su flujo de caja libre salió negativo` : ''}. Las ganancias se las come la deuda.`
+        : 'su crecimiento no se financia solo (pregunta 4): depende de deuda o de nuevos accionistas. Las ganancias se las come la deuda.');
+    }
+    const p3 = e.calidad?.p3;
+    if (p3?.estado === 'incumple') razones.push(`no genera efectivo de forma consistente (pregunta 3): ${p3.texto ?? 'incumple'}`);
+    return razones.length > 0 ? { titulo: 'Por qué se vende', texto: razones.map(r => r.replace(/[.\s]+$/, '')).join('. Además, ') + '. Tú decides: la Oficina nunca vende sola.' } : null;
+  }
+  if (d === 'MANTENER') {
+    const t: string[] = ['hoy no se cumple ninguna condición para vender'];
+    if (e.salida_pcp && !e.salida_pcp.senal_salida) t.push('no hay señal de salida');
+    if (e.calidad?.p3?.estado === 'cumple' || e.calidad?.p4?.estado === 'cumple') t.push('la empresa no falla ninguna pregunta de calidad');
+    const r = e.recompra?.condicion;
+    if (r && r.permitida === false && r.vigilancia_tp !== true) t.push('tampoco toca recomprar (el trade va ganando y no has vendido nada con ganancia)');
+    return { titulo: 'Por qué se mantiene', texto: t.join(', ') + '.' };
+  }
+  if (d === 'RECOMPRAR') {
+    const s = (e.recompra?.senales ?? []).map(x => SENAL[x]).filter((x): x is string => !!x);
+    const t: string[] = [];
+    if (s.length > 0) t.push(`hay señal de recompra: ${s.join('; ')}`);
+    const c = e.recompra?.condicion;
+    if (c?.permitida) t.push(c.en_perdida ? 'el trade va perdiendo, así que tu regla lo permite' : 'ya vendiste una parte con ganancia, así que tu regla lo permite');
+    if (relPer === 'por_debajo') t.push('la acción está barata frente a su promedio');
+    if (g !== null && g >= minimo) t.push(`la proyección rinde más de tu mínimo (${minimo}%)`);
+    return t.length > 0 ? { titulo: 'Por qué se recompra', texto: t.join('; ') + '. Tú autorizas la operación.' } : null;
+  }
+  if (d === 'MANTENER_BAJO_VIGILANCIA') {
+    const rv = e.revision;
+    const t = rv?.resultado === 'revisar_venta_100'
+      ? `la revisión semestral dice revisar la venta (${rv.motivos.join('; ') || 'rinde menos del mínimo'}). No se vende: queda en vigilancia y es de las primeras en venderse si necesitas liquidez.`
+      : 'una revisión pide vigilarla, pero no obliga a vender: queda en vigilancia.';
+    return { titulo: 'Por qué bajo vigilancia', texto: t };
+  }
+  return null;
+}
 
 export function resumenSimple(e: EntradaResumenSimple): { lineas: LineaResumen[]; resultado: string | null } {
   const L: LineaResumen[] = [];
@@ -106,21 +164,9 @@ export function resumenSimple(e: EntradaResumenSimple): { lineas: LineaResumen[]
       : '';
     resultado = `${e.decision}${motivo ? '. ' + motivo : '.'}`;
     L.push({ titulo: 'Resultado', texto: resultado });
-    // v167: en una venta, decir en palabras simples cuál pregunta de calidad la causó (la 3 o la 4)
-    if ((e.decision === 'VENDER' || e.decision === 'REDUCIR') && e.calidad) {
-      const razones: string[] = [];
-      const p4 = e.calidad.p4;
-      if (p4?.estado === 'advertencia') {
-        const m = /(\d+) con flujo de caja libre negativo y (\d+) con entrada neta/.exec(p4.texto ?? '');
-        const neg = m ? Number(m[1]) : 0, ent = m ? Number(m[2]) : 0;
-        razones.push(m
-          ? `su crecimiento no se financia solo (pregunta 4): en ${ent} de los últimos 3 años le entró por deuda o acciones más de la mitad de lo que genera de efectivo${neg > 0 ? ` y en ${neg} su flujo de caja libre salió negativo` : ''}. Las ganancias se las come la deuda.`
-          : 'su crecimiento no se financia solo (pregunta 4): depende de deuda o de nuevos accionistas. Las ganancias se las come la deuda.');
-      }
-      const p3 = e.calidad.p3;
-      if (p3?.estado === 'incumple') razones.push(`no genera efectivo de forma consistente (pregunta 3): ${p3.texto ?? 'incumple'}`);
-      if (razones.length > 0) L.push({ titulo: 'Por qué se vende', texto: razones.join(' Además, ') });
-    }
+    // v168: en TODA decisión de posición (vender, mantener, recomprar, bajo vigilancia) se dice por qué, en palabras simples
+    const pq = porQue(e, p?.relacion ?? null, g ?? null, minimo);
+    if (pq) L.push(pq);
     if (e.decision === 'NO_EVALUABLE') {
       const por = [...(e.faltantes ?? []).slice(0, 3), ...(e.motivos ?? []).slice(0, 2)];
       L.push({ titulo: 'Por qué no se pudo evaluar', texto: por.length > 0 ? por.join(' · ') : 'la corrida no guardó el motivo; vuelve a correr el ▶ y, si se repite, revisa el detalle técnico.' });
