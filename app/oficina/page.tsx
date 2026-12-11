@@ -64,7 +64,7 @@ interface Detalle {
   salida_pcp?: {
     compras: number | null; etapas?: number | null; costo_promedio: string | null; precio_actual: string | null; primera_salida_realizada: boolean; motivo: string | null
     nivel_alcanzado: string | null; niveles: { nivel: string | null; cumplido: boolean }[]; stop: string | null; zona_recompra: boolean
-    recompras_restantes: number | null; senal_salida: boolean; faltantes: string[]
+    recompras_restantes: number | null; senal_salida: boolean; senal_nivel_ignorada?: boolean; senal_nivel_recompra?: boolean; senales_salida?: string[]; faltantes: string[]
     exigida: { decision: string; porcentaje: number | null; detalle: string } | null
   } | null
   comparacion_pares?: { principal: string; tickers: string[]; paises?: Record<string, { codigo: string | null; nombre: string | null; nivel: string | null; motivo: string | null }>; metricas: { id: string; etiqueta: string; unidad: string; mejor: string; valores: Record<string, number | null>; fuentes?: Record<string, string | null>; mejor_ticker: string | null; en_ranking?: boolean }[]; puntajes: { ticker: string; puntaje: number | null; metricas_con_dato: number }[]; sugerencia: { ticker: string; metricas_mejores: number; metricas_comparables: number; texto: string } | null; avisos: string[] } | null
