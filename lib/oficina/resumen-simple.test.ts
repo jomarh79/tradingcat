@@ -117,3 +117,11 @@ describe('v168: «por qué» en vender, mantener, recomprar y bajo vigilancia', 
     expect(t).toContain('primeras en venderse');
   });
 });
+
+describe('v169: nivel ignorado por estar en pérdida', () => {
+  it('MANTENER explica que un nivel solo da venta con ganancia', () => {
+    const t = resumenSimple({ decision: 'MANTENER', tipo_evaluacion: 'posicion_abierta', salida_pcp: { motivo: null, nivel: null, exigida: null, senal_salida: true, nivel_ignorado: true, costo: '270.62', precio: '268.19' } }).lineas.find(x => x.titulo === 'Por qué se mantiene')?.texto;
+    expect(t).toContain('un nivel solo da venta con ganancia');
+    expect(t).toContain('270.62');
+  });
+});

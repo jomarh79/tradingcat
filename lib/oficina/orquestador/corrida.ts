@@ -34,7 +34,7 @@ import type { DatosAporteSemanal } from './aporte-etf';
 import { AGENTES_ORDEN, MATRIZ_AGENTES_VERSION, agentesDeCorrida, reglaEstructural } from './matriz-agentes';
 import { resolverParametros } from './parametros';
 import type { FilaParametro } from './parametros';
-import { prepararTecnico } from './preparar-tecnico';
+import { prepararTecnico, USO_SENAL_SALIDA } from './preparar-tecnico';
 import type { ResultadoPrepararTecnico, UsoMomento } from './preparar-tecnico';
 import type { RachaRegistrada } from './racha';
 import { MOTIVO_PORTAFOLIO_SIN_REGLAS, normalizarCodigoPortafolio, validarSolicitud } from './solicitud';
@@ -207,7 +207,7 @@ export interface DatosCongelados {
   /** SEMILLA recompra: ¿es con dinero nuevo? true = BLOQUEADO (sección 10, regla 7); sin dato = pendiente_informacion. */
   dinero_nuevo?: boolean | null;
   /** Plan y compras del PCP para evaluar la salida; la señal de salida la pone el Técnico. */
-  salida_pcp?: Omit<EntradaSalidaPCP, 'senal_salida' | 'precio_actual'> & { precio_actual?: string };
+  salida_pcp?: Omit<EntradaSalidaPCP, 'senal_salida' | 'senal_salida_solo_nivel' | 'precio_actual'> & { precio_actual?: string };
   /** Plan de salidas de PMP (posición abierta): monto invertido, niveles TP1..TP3 con su casilla «cumplido» y las señales de la vela de la salida anterior.
    *  El precio de hoy y las señales de hoy los pone el Técnico. */
   salida_pmp?: Pick<EntradaSalidaPMP, 'monto_invertido' | 'niveles' | 'senales_previas'> & { stop?: string | null };
@@ -608,7 +608,10 @@ export async function ejecutarCorrida(
     if (senal_salida === null || precioPcp === undefined) {
       faltantes.push('senal_salida_pcp: no evaluable; no se evalúa la salida del PCP (no se supone false)');
     } else {
-      salida_pcp = evaluarPlanSalidaPCP({ ...datos.salida_pcp, precio_actual: precioPcp, senal_salida });
+      // v169: ¿la única señal de salida cumplida es un nivel (RESISTENCIA_PASADA)? Entonces solo vende con ganancia.
+      const cumplidasSalida: readonly string[] = tecnico?.detonantes?.[USO_SENAL_SALIDA]?.senales_cumplidas ?? [];
+      const senal_salida_solo_nivel = senal_salida === true && cumplidasSalida.length > 0 && cumplidasSalida.every(x => x === 'RESISTENCIA_PASADA');
+      salida_pcp = evaluarPlanSalidaPCP({ ...datos.salida_pcp, precio_actual: precioPcp, senal_salida, senal_salida_solo_nivel });
       for (const f of salida_pcp.faltantes) avisos.push(`salida_pcp: ${f}`);
       salida = { ...(datos.motor?.salida ?? {}), exigida: salida_pcp.exigida };
     }

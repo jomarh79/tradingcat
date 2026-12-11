@@ -156,3 +156,27 @@ describe('v0.86: salto de sesión (>10% sobre el cierre anterior y en ganancias 
     expect(evaluarPlanSalidaPCP(base({ compras: dosC, precio_actual: '85', precio_sesion: '88', cierre_anterior: '70' })).exigida).toBeNull();
   });
 });
+
+describe('v169 (caso CI): un nivel (RESISTENCIA_PASADA) solo vende con ganancia', () => {
+  const ci = (x: Partial<EntradaSalidaPCP>) => base({ compras: [{ cantidad: '1', precio: '270.62' }], precio_actual: '268.19', senal_salida: true, senal_salida_solo_nivel: true, ...x });
+  it('en pérdida: no vende y lo deja dicho', () => {
+    const r = evaluarPlanSalidaPCP(ci({}));
+    expect(r.exigida).toBeNull();
+    expect(r.senal_nivel_ignorada).toBe(true);
+  });
+  it('justo en el costo promedio: tampoco vende', () => {
+    expect(evaluarPlanSalidaPCP(ci({ precio_actual: '270.62' })).exigida).toBeNull();
+  });
+  it('en ganancia: sí vende el 100%', () => {
+    const r = evaluarPlanSalidaPCP(ci({ precio_actual: '275' }));
+    expect(r.exigida).toMatchObject({ decision: 'VENDER', porcentaje: 100 });
+    expect(r.senal_nivel_ignorada).toBe(false);
+  });
+  it('si hay otra señal de salida (RSI o Mogalef), vende aunque esté en pérdida', () => {
+    expect(evaluarPlanSalidaPCP(ci({ senal_salida_solo_nivel: false })).exigida).toMatchObject({ decision: 'VENDER', porcentaje: 100 });
+  });
+  it('un TP1 alcanzado o el stop siguen vendiendo', () => {
+    const niveles = [N('268'), N(null), N(null)] as const;
+    expect(evaluarPlanSalidaPCP(ci({ niveles })).exigida).toMatchObject({ decision: 'VENDER' });
+  });
+});

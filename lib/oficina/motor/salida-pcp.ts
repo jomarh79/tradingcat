@@ -34,6 +34,8 @@ export interface EntradaSalidaPCP {
   /** v0.65: TP1, TP2 y TP3 de `trades`. Ausente = solo cuentan las señales (comportamiento anterior). */
   niveles?: readonly [NivelSalidaPCP, NivelSalidaPCP, NivelSalidaPCP];
   senal_salida: boolean;
+  /** v169 (decisión de Jaime, 10-dic; caso CI): true si la ÚNICA señal de salida cumplida es RESISTENCIA_PASADA (un nivel). Un nivel solo da venta si la posición va en ganancia; en pérdida o en el costo no se hace nada. RSI sobrecomprado y banda superior de Mogalef siguen vendiendo como antes. */
+  senal_salida_solo_nivel?: boolean;
   primera_salida_realizada: boolean;
   /** v0.86: precio en vivo (en la sesión, sin esperar el cierre) y cierre anterior, para el salto de sesión. Ausentes = esa salida no se evalúa. */
   precio_sesion?: string | null;
@@ -57,6 +59,8 @@ export interface ResultadoSalidaPCP {
   zona_recompra: boolean;
   recompras_restantes: number | null;
   senal_salida: boolean;
+  /** v169: había señal de salida solo por un nivel, pero la posición no va en ganancia: no se vende. */
+  senal_nivel_ignorada: boolean;
   faltantes: string[];
 }
 
@@ -75,7 +79,7 @@ export function evaluarPlanSalidaPCP(e: EntradaSalidaPCP): ResultadoSalidaPCP {
   const faltantes: string[] = [];
   const base = {
     precio_actual: e.precio_actual, compras: n, etapas: ne, costo_promedio: null as string | null, primera_salida_realizada: e.primera_salida_realizada,
-    niveles, stop, zona_recompra: false, recompras_restantes: null as number | null, senal_salida: e.senal_salida, faltantes,
+    niveles, stop, zona_recompra: false, recompras_restantes: null as number | null, senal_salida: e.senal_salida, senal_nivel_ignorada: false, faltantes,
   };
   const sin = (): ResultadoSalidaPCP => ({ ...base, exigida: null, motivo: null, nivel_alcanzado: null });
   if (n === 0) return sin();
@@ -124,13 +128,16 @@ export function evaluarPlanSalidaPCP(e: EntradaSalidaPCP): ResultadoSalidaPCP {
   // v0.91: con una sola etapa, o tras la primera salida parcial (lo que queda se trata como una sola compra de 25 y solo cuenta TP1), se vende el 100%.
   if (ne === 1 || e.primera_salida_realizada) {
     const sola = ne === 1 ? 'con una compra' : 'tras la primera salida (queda como una sola compra)';
-    if (e.senal_salida) return vender('senal_salida', `Señal de salida ${sola}: se vende el 100%`, null);
+    // v169 (caso CI): un nivel (RESISTENCIA_PASADA) solo da venta con ganancia; en pérdida o en el costo promedio ese nivel sirvió de soporte y no se hace nada.
+    const enGanancia = precio * sumaCantidad > sumaCosto;
+    const nivelIgnorado = e.senal_salida && e.senal_salida_solo_nivel === true && !enGanancia;
+    if (e.senal_salida && !nivelIgnorado) return vender('senal_salida', `Señal de salida ${sola}: se vende el 100%`, null);
     const tp1 = alcanzado(0);
     if (tp1 !== null) return vender('nivel_planeado', `El precio ${e.precio_actual} llegó a ${tp1} ${sola}: se vende el 100%`, tp1);
     if (e.plan === 'una_compra' && stop !== null && precio <= dec(stop)) {
       return vender('stop', 'Plan de una compra: el precio tocó el stop', null);
     }
-    return sin();
+    return nivelIgnorado ? { ...sin(), senal_nivel_ignorada: true } : sin();
   }
 
   if (sumaCantidad === BigInt(0)) return sin();
