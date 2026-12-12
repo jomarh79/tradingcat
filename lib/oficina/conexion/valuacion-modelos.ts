@@ -47,6 +47,8 @@ export interface EntradaValuacion {
   /** Precio contra el que se mide la ganancia (cierre actual). */
   precio: number | null;
   anios?: number;
+  /** v171: true = sin proyección si hay menos de 3 años de EPS positivo (lo activa la lectura real; los cálculos sueltos no lo exigen). */
+  exigir_anios_per?: boolean;
 }
 
 /** v0.72 (PMP): P/E actual contra el promedio de los últimos 5 años (cierre a la fecha de cada reporte anual ÷ EPS de ese año). Por debajo = barata; igual o por encima = cara. */
@@ -97,9 +99,11 @@ export function calcularValuacion(e: EntradaValuacion): ResultadoValuacion {
   const anios = Number.isInteger(e.anios) && (e.anios as number) >= ANIOS_MINIMO && (e.anios as number) <= ANIOS_MAXIMO ? (e.anios as number) : ANIOS_POR_OMISION;
   const hist = e.historial.slice().sort((a, b) => a.year - b.year);
   const pes = hist.map(h => { const p = cierreCercano(e.cierres, h.endDate); return p && h.eps && h.eps > 0 ? p / h.eps : null; }).filter((v): v is number => v !== null);
-  const peHist = pes.length > 0 ? pes.reduce((a, b) => a + b, 0) / pes.length : null;
-  const peObjetivo = peHist || e.pe_actual || null;
-  const origenPe = peHist ? 'histórico' : e.pe_actual ? 'actual' : null;
+  // v171 (decisión de Jaime, 11-dic; caso BA): con menos de 3 años de EPS positivo el P/E histórico no es confiable y no se proyecta nada.
+  const pocosAnios = e.exigir_anios_per === true && pes.length < MINIMO_PUNTOS_PER;
+  const peHist = !pocosAnios ? pes.reduce((a, b) => a + b, 0) / pes.length : null;
+  const peObjetivo = pocosAnios ? null : (peHist || e.pe_actual || null);
+  const origenPe = pocosAnios ? null : peHist ? 'histórico' : e.pe_actual ? 'actual' : null;
 
   const conEps = hist.filter(h => h.eps != null && h.eps > 0);
   const viejo = conEps[0]; const nuevo = conEps[conEps.length - 1];
@@ -117,6 +121,7 @@ export function calcularValuacion(e: EntradaValuacion): ResultadoValuacion {
   const anual = objetivo != null && precio != null ? (Math.pow(objetivo / precio, 1 / anios) - 1) * 100 : null;
   const motivo = objetivo != null && precio != null ? null
     : precio == null ? 'sin precio actual'
+    : pocosAnios ? `proyección no confiable: solo ${pes.length} año(s) con EPS positivo (se piden ${MINIMO_PUNTOS_PER})`
     : peObjetivo == null ? 'sin P/E (ni histórico ni actual)'
     : eps == null ? 'sin EPS (ni TTM ni estimado)'
     : 'el EPS proyectado no es positivo';
@@ -166,7 +171,7 @@ export async function leerEntradaValuacion(deps: DepsDatosReales, ticker: string
       avisos.push(`Valuación: el EPS de Webull viene en ${moneda}; se convirtió a USD con el tipo de cambio de hoy (1 ${moneda} = ${tasa.toFixed(4)} USD, Banco Central Europeo).`);
     }
   }
-  return { entrada: { eps_ttm: epsTtm, eps_forward: epsFwd, pe_actual: num(fj?.['pe']), historial, cierres }, avisos };
+  return { entrada: { eps_ttm: epsTtm, eps_forward: epsFwd, pe_actual: num(fj?.['pe']), historial, cierres, exigir_anios_per: true }, avisos };
 }
 
 async function postChart(deps: DepsDatosReales, ticker: string): Promise<{ ok: true; json: unknown } | { ok: false; motivo: string }> {

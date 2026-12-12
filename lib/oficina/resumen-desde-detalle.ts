@@ -1,6 +1,6 @@
 // v155: arma el «en palabras simples» desde el detalle de una corrida (mismo armado que app/oficina/page.tsx), para mostrarlo en Trades abiertos.
 import type { CorridaDetalle } from '@/lib/oficina/conexion/corridas-lectura';
-import { resumenSimple } from '@/lib/oficina/resumen-simple';
+import { resumenSimple, motivoProyeccion, avisoProyeccion } from '@/lib/oficina/resumen-simple';
 
 const distanciaANivel = (precio: string | null, nivel: string | null): string | null => {
   const p = Number(precio), n = Number(nivel);
@@ -21,7 +21,8 @@ export function resumenDeDetalle(d: CorridaDetalle) {
     ganancia_anualizada_pct: d.valuacion?.ganancia_anualizada_pct ?? null,
     salida: d.salida_pmp ? { hechas: d.salida_pmp.hechas, total: d.salida_pmp.total_salidas, siguiente: d.salida_pmp.siguiente, nivel: d.salida_pmp.nivel_siguiente, distancia: distanciaANivel(d.salida_pmp.precio_actual, d.salida_pmp.nivel_siguiente), exigida: d.salida_pmp.exigida ? `${d.salida_pmp.exigida.decision}${d.salida_pmp.exigida.porcentaje !== null ? ` ${d.salida_pmp.exigida.porcentaje}%` : ''}` : null, exigida_detalle: d.salida_pmp.exigida?.detalle ?? null } : null,
     revision: d.revision_pmp11 ? { resultado: d.revision_pmp11.resultado, anualizado_pct: d.revision_pmp11.anualizado_pct, minimo_pct: d.revision_pmp11.minimo_pct, deterioros: d.revision_pmp11.deterioros, sin_datos: d.revision_pmp11.sin_datos, motivos: d.revision_pmp11.motivos } : null,
-    proyeccion_motivo: d.valuacion && d.valuacion.ganancia_anualizada_pct === null ? (d.valuacion.motivo ?? 'faltan datos') : null,
+    proyeccion_motivo: d.valuacion && d.valuacion.ganancia_anualizada_pct === null ? motivoProyeccion(d.valuacion) : null,
+            proyeccion_aviso: avisoProyeccion(d.valuacion),
     salida_pcp: d.salida_pcp ? { motivo: d.salida_pcp.motivo, nivel: d.salida_pcp.nivel_alcanzado, exigida: d.salida_pcp.exigida ? { decision: d.salida_pcp.exigida.decision, porcentaje: d.salida_pcp.exigida.porcentaje } : null, senal_salida: d.salida_pcp.senal_salida, nivel_ignorado: d.salida_pcp.senal_nivel_ignorada, nivel_recompra: d.salida_pcp.senal_nivel_recompra, senales: d.salida_pcp.senales_salida, costo: d.salida_pcp.costo_promedio, precio: d.salida_pcp.precio_actual } : null,
     calidad: d.calidad_empresa ? { p3: d.calidad_empresa.fcf_consistente, p4: d.calidad_empresa.autofinanciado } : null,
     faltantes: [...d.datos_faltantes, ...d.datos_vencidos.map(x => `vencido: ${x}`)],

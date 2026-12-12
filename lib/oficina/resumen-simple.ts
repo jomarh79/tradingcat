@@ -13,6 +13,8 @@ export interface EntradaResumenSimple {
   minimo_anualizado_pct?: number;
   /** Si hay modelo de valuación pero no se pudo calcular la ganancia anualizada: el motivo que dio el código. */
   proyeccion_motivo?: string | null;
+  /** v171: aviso de cifra poco confiable (P/E promedio más del triple del actual). */
+  proyeccion_aviso?: string | null;
   /** Plan de salidas de PMP (posición abierta). */
   salida?: { hechas: number | null; total: number | null; siguiente: number | null; nivel: string | null; distancia: string | null; exigida: string | null; exigida_detalle?: string | null } | null;
   /** Salida de PCP (posición abierta): qué la exige y por qué. */
@@ -45,6 +47,18 @@ const MOTIVO_SALIDA_PCP: Record<string, (nivel: string | null) => string> = {
   costo_promedio: () => 'el precio ya supera tu costo promedio: se propone la primera salida del 50%',
 };
 
+/** v171: motivo legible cuando la proyección no se pudo calcular: una consulta agotada no es «sin datos». */
+export function motivoProyeccion(v: { motivo: string | null; avisos?: string[] } | null | undefined): string {
+  if ((v?.avisos ?? []).some(a => /tiempo agotado/i.test(a))) return 'la consulta de datos se agotó: vuelve a correr la Oficina';
+  return v?.motivo ?? 'faltan datos';
+}
+/** v171: si el P/E objetivo (histórico) es más del triple del P/E actual, la cifra de ganancia no es confiable. */
+export function avisoProyeccion(v: { pe_objetivo: number | null; origen_pe: string | null; per: { per_actual: number | null } | null } | null | undefined): string | null {
+  const a = v?.per?.per_actual;
+  if (v?.pe_objetivo == null || v.origen_pe !== 'histórico' || a == null || a <= 0 || v.pe_objetivo <= 3 * a) return null;
+  return `cifra poco confiable: el P/E promedio (${v.pe_objetivo.toFixed(0)}x) es más del triple del actual (${a.toFixed(0)}x)`;
+}
+
 /** v168: la razón de la decisión en una posición abierta o recompra. Solo redacta lo que el código ya calculó. */
 function porQue(e: EntradaResumenSimple, relPer: string | null, g: number | null, minimo: number): LineaResumen | null {
   const d = e.decision;
@@ -58,13 +72,18 @@ function porQue(e: EntradaResumenSimple, relPer: string | null, g: number | null
     if (p4?.estado === 'advertencia') {
       const m = /(\d+) con flujo de caja libre negativo y (\d+) con entrada neta/.exec(p4.texto ?? '');
       const neg = m ? Number(m[1]) : 0, ent = m ? Number(m[2]) : 0;
+      const sinGanancias = e.salud_resumen === 'debil';
+      // v171: la frase final depende del caso: sin ganancias, con flujo negativo o con flujo positivo (nunca decir «ganancias» si no las hay).
+      const cierre = sinGanancias ? 'No genera ganancias ni efectivo y se sostiene con deuda o accionistas nuevos.'
+        : neg > 0 ? 'Las ganancias se las come la deuda.'
+        : 'Una parte grande de su efectivo entra por deuda o acciones nuevas y no solo por el negocio.';
       razones.push(m
-        ? `su crecimiento no se financia solo (pregunta 4): en ${ent} de los últimos 3 años le entró por deuda o acciones más de la mitad de lo que genera de efectivo${neg > 0 ? ` y en ${neg} su flujo de caja libre salió negativo` : ''}. Las ganancias se las come la deuda.`
-        : 'su crecimiento no se financia solo (pregunta 4): depende de deuda o de nuevos accionistas. Las ganancias se las come la deuda.');
+        ? `su crecimiento no se financia solo (pregunta 4): en ${ent} de los últimos 3 años le entró por deuda o acciones más de la mitad de lo que genera de efectivo${neg > 0 ? ` y en ${neg} su flujo de caja libre salió negativo` : ''}. ${cierre}`
+        : `su crecimiento no se financia solo (pregunta 4): depende de deuda o de nuevos accionistas. ${cierre}`);
     }
     const p3 = e.calidad?.p3;
     if (p3?.estado === 'incumple') razones.push(`no genera efectivo de forma consistente (pregunta 3): ${p3.texto ?? 'incumple'}`);
-    return razones.length > 0 ? { titulo: 'Por qué se vende', texto: razones.map(r => r.replace(/[.\s]+$/, '')).join('. Además, ') + '. Tú decides: la Oficina nunca vende sola.' } : null;
+    return razones.length > 0 ? { titulo: 'Por qué se vende', texto: razones.map(r => r.replace(/[.\s]+$/, '')).join('. También: ') + '. Tú decides: la Oficina nunca vende sola.' } : null;
   }
   if (d === 'MANTENER') {
     const t: string[] = ['hoy no se cumple ninguna condición para vender'];
@@ -128,7 +147,7 @@ export function resumenSimple(e: EntradaResumenSimple): { lineas: LineaResumen[]
 
   const g = e.ganancia_anualizada_pct;
   if (g != null) {
-    L.push({ titulo: 'Proyección', texto: `con las cuentas de la Oficina, en 3 años ${g < 0 ? `perderías un ${n1(Math.abs(g))}% al año` : `ganarías un ${n1(g)}% al año`}, y tu mínimo para comprar es ganar ${minimo}%${g >= minimo ? ': sí lo cumple.' : '.'}` });
+    L.push({ titulo: 'Proyección', texto: `con las cuentas de la Oficina, en 3 años ${g < 0 ? `perderías un ${n1(Math.abs(g))}% al año` : `ganarías un ${n1(g)}% al año`}, y tu mínimo para comprar es ganar ${minimo}%${g >= minimo ? ': sí lo cumple.' : '.'}${e.proyeccion_aviso ? ` (${e.proyeccion_aviso}.)` : ''}` });
   }
 
   if (g == null && e.proyeccion_motivo) L.push({ titulo: 'Proyección', texto: `no se pudo calcular (${e.proyeccion_motivo}).` });

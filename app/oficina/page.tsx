@@ -7,7 +7,7 @@ import AppShell from '../AppShell'
 import { FaSync, FaSearch, FaSpinner, FaTimes } from 'react-icons/fa'
 import { Briefcase } from 'lucide-react'
 import TablaComparacionPares from './TablaComparacionPares'
-import { resumenSimple } from '@/lib/oficina/resumen-simple'
+import { resumenSimple, motivoProyeccion, avisoProyeccion } from '@/lib/oficina/resumen-simple'
 
 const C = { accent: '#00bfff', success: '#22c55e', danger: '#f43f5e', warning: '#eab308', card: '#080808', border: '#1a1a1a' }
 
@@ -303,7 +303,8 @@ export default function OficinaPage() {
             ganancia_anualizada_pct: d.valuacion?.ganancia_anualizada_pct ?? null,
             salida: d.salida_pmp ? { hechas: d.salida_pmp.hechas, total: d.salida_pmp.total_salidas, siguiente: d.salida_pmp.siguiente, nivel: d.salida_pmp.nivel_siguiente, distancia: distanciaANivel(d.salida_pmp.precio_actual, d.salida_pmp.nivel_siguiente), exigida: d.salida_pmp.exigida ? `${d.salida_pmp.exigida.decision}${d.salida_pmp.exigida.porcentaje !== null ? ` ${d.salida_pmp.exigida.porcentaje}%` : ''}` : null, exigida_detalle: d.salida_pmp.exigida?.detalle ?? null } : null,
             revision: d.revision_pmp11 ? { resultado: d.revision_pmp11.resultado, anualizado_pct: d.revision_pmp11.anualizado_pct, minimo_pct: d.revision_pmp11.minimo_pct, deterioros: d.revision_pmp11.deterioros, sin_datos: d.revision_pmp11.sin_datos, motivos: d.revision_pmp11.motivos } : null,
-            proyeccion_motivo: d.valuacion && d.valuacion.ganancia_anualizada_pct === null ? (d.valuacion.motivo ?? 'faltan datos') : null,
+            proyeccion_motivo: d.valuacion && d.valuacion.ganancia_anualizada_pct === null ? motivoProyeccion(d.valuacion) : null,
+            proyeccion_aviso: avisoProyeccion(d.valuacion),
             salida_pcp: d.salida_pcp ? { motivo: d.salida_pcp.motivo, nivel: d.salida_pcp.nivel_alcanzado, exigida: d.salida_pcp.exigida ? { decision: d.salida_pcp.exigida.decision, porcentaje: d.salida_pcp.exigida.porcentaje } : null, senal_salida: d.salida_pcp.senal_salida, nivel_ignorado: d.salida_pcp.senal_nivel_ignorada, nivel_recompra: d.salida_pcp.senal_nivel_recompra, senales: d.salida_pcp.senales_salida, costo: d.salida_pcp.costo_promedio, precio: d.salida_pcp.precio_actual } : null,
             calidad: d.calidad_empresa ? { p3: d.calidad_empresa.fcf_consistente, p4: d.calidad_empresa.autofinanciado } : null,
             faltantes: [...d.datos_faltantes, ...d.datos_vencidos.map(x => `vencido: ${x}`)],
@@ -397,7 +398,7 @@ export default function OficinaPage() {
             )}
             {d.salida_pmp.exigida
               ? <div style={{ fontSize: 12, color: C.danger, fontWeight: 700 }}>{d.salida_pmp.exigida.decision}{d.salida_pmp.exigida.porcentaje !== null ? ` ${d.salida_pmp.exigida.porcentaje}%` : ''} · {d.salida_pmp.exigida.detalle}</div>
-              : <Vacio texto="Hoy no se cumple ninguna condición de salida." />}
+              : <Vacio texto={d.corrida.decision === 'VENDER' || d.corrida.decision === 'REDUCIR' ? 'Hoy no se cumple ninguna condición de este plan de salida: la venta viene de las preguntas 3 y 4 (arriba), no de este plan.' : 'Hoy no se cumple ninguna condición de salida.'} />}
             <div style={{ fontSize: 11, color: '#888', marginTop: 4 }}>
               Confirmaciones: {d.salida_pmp.confirmaciones_nuevas.length} de {d.salida_pmp.confirmaciones_minimas ?? 2}
               {d.salida_pmp.confirmaciones_nuevas.length > 0 && <> ({d.salida_pmp.confirmaciones_nuevas.map(etiqueta).join(', ')})</>}
@@ -461,7 +462,7 @@ export default function OficinaPage() {
             </div>
             {d.salida_pcp.exigida
               ? <div style={{ fontSize: 12, color: C.danger, fontWeight: 700 }}>{d.salida_pcp.exigida.decision}{d.salida_pcp.exigida.porcentaje !== null ? ` ${d.salida_pcp.exigida.porcentaje}%` : ''} · {d.salida_pcp.exigida.detalle}</div>
-              : <Vacio texto="Hoy no se cumple ninguna condición de salida." />}
+              : <Vacio texto={d.corrida.decision === 'VENDER' || d.corrida.decision === 'REDUCIR' ? 'Hoy no se cumple ninguna condición de este plan de salida: la venta viene de las preguntas 3 y 4 (arriba), no de este plan.' : 'Hoy no se cumple ninguna condición de salida.'} />}
             {d.salida_pcp.zona_recompra && (
               <div style={{ fontSize: 12, color: C.warning, fontWeight: 700, marginTop: 4 }}>
                 Zona de posible recompra: el precio está en o bajo el stop ({d.salida_pcp.recompras_restantes ?? '—'} recompra(s) disponible(s)). Es solo un aviso: la Oficina no vende ni compra sola.
@@ -544,6 +545,7 @@ export default function OficinaPage() {
                   <div>P/E objetivo <b>{d.valuacion.pe_objetivo?.toFixed(1)}x</b> ({d.valuacion.origen_pe}) × EPS a {d.valuacion.anios} años <b>{d.valuacion.eps?.toFixed(2)}</b> ({d.valuacion.origen_eps})</div>
                   <div>Precio objetivo <b>{d.valuacion.precio_objetivo.toFixed(2)}</b> · cierre usado <b>{d.valuacion.cierre?.toFixed(2) ?? '—'}</b> ({d.valuacion.fecha ?? '—'})</div>
                   <div>Ganancia total <b>{d.valuacion.ganancia_total_pct?.toFixed(1) ?? '—'}%</b> · anualizada a {d.valuacion.anios} años <b style={{ color: (d.valuacion.ganancia_anualizada_pct ?? 0) >= 10 ? C.success : C.warning }}>{d.valuacion.ganancia_anualizada_pct?.toFixed(2) ?? '—'}%</b> (mínimo 10%)</div>
+                  {avisoProyeccion(d.valuacion) && <div style={{ color: C.warning }}>⚠ {avisoProyeccion(d.valuacion)}</div>}
                 </div>
               )}
             {d.valuacion.avisos.map((x, i) => <div key={i} style={{ fontSize: 11, color: C.warning, marginTop: 3 }}>• {x}</div>)}

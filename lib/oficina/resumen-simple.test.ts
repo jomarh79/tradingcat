@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { resumenSimple } from './resumen-simple';
+import { resumenSimple, motivoProyeccion, avisoProyeccion } from './resumen-simple';
 
 describe('resumenSimple', () => {
   it('ABT: recompra permitida pero valuación cara => ESPERAR explicado', () => {
@@ -67,8 +67,23 @@ describe('v167: «Por qué se vende»', () => {
     const l = r.lineas.find(x => x.titulo === 'Por qué se vende');
     expect(l?.texto).toContain('pregunta 4');
     expect(l?.texto).toContain('en 2 de los últimos 3 años');
-    expect(l?.texto).toContain('se las come la deuda');
+    expect(l?.texto).toContain('no solo por el negocio');   // v171: con flujo positivo no se dice «las ganancias se las come la deuda»
+    expect(l?.texto).not.toContain('se las come la deuda');
     expect(l?.texto).not.toContain('salió negativo');
+  });
+  it('v171: con ganancias y flujo negativo (BA) sí dice que se las come la deuda; sin ganancias (ATEC) no lo dice', () => {
+    const p4 = { estado: 'advertencia', texto: 'En los últimos 3 años: 2 con flujo de caja libre negativo y 1 con entrada neta grande de dinero por deuda o acciones (más del 50% de su flujo de caja libre).' };
+    const ba = resumenSimple({ ...base, salud_resumen: 'mixta', calidad: { p3: { estado: 'cumple', texto: '' }, p4 } }).lineas.find(x => x.titulo === 'Por qué se vende')?.texto;
+    expect(ba).toContain('se las come la deuda');
+    const atec = resumenSimple({ ...base, salud_resumen: 'debil', calidad: { p3: { estado: 'cumple', texto: '' }, p4 } }).lineas.find(x => x.titulo === 'Por qué se vende')?.texto;
+    expect(atec).not.toContain('se las come la deuda');
+    expect(atec).toContain('No genera ganancias ni efectivo');
+  });
+  it('v171: la señal concreta y la consulta agotada se dicen claro', () => {
+    expect(motivoProyeccion({ motivo: 'sin P/E', avisos: ['Valuación: /api/fundamentals tiempo agotado'] })).toContain('se agotó');
+    expect(motivoProyeccion({ motivo: 'sin P/E', avisos: [] })).toBe('sin P/E');
+    expect(avisoProyeccion({ pe_objetivo: 118, origen_pe: 'histórico', per: { per_actual: 25 } })).toContain('más del triple');
+    expect(avisoProyeccion({ pe_objetivo: 30, origen_pe: 'histórico', per: { per_actual: 25 } })).toBeNull();
   });
   it('pregunta 3 incumple: la nombra; sin problemas no aparece; en una compra tampoco', () => {
     expect(resumenSimple({ ...base, calidad: { p3: { estado: 'incumple', texto: 'positivo en 1 de 5 años' }, p4: null } }).lineas.find(x => x.titulo === 'Por qué se vende')?.texto).toContain('pregunta 3');
@@ -92,7 +107,7 @@ describe('v168: «por qué» en vender, mantener, recomprar y bajo vigilancia', 
     expect(linea({ ...ci, salida_pcp: { ...ci.salida_pcp, motivo: 'nivel_planeado', nivel: 'TP1 = 316' } } as never, 'Por qué se vende')).toContain('TP1 = 316');
     expect(linea({ ...ci, salida_pcp: { ...ci.salida_pcp, motivo: 'stop' } } as never, 'Por qué se vende')).toContain('tocó tu stop');
     const t = linea({ ...ci, calidad: { p3: { estado: 'incumple', texto: 'positivo en 2 de 5 años.' }, p4: { estado: 'cumple', texto: '' } } } as never, 'Por qué se vende');
-    expect(t).toContain('Además, no genera efectivo');
+    expect(t).toContain('También: no genera efectivo');
   });
   it('PMP: usa el detalle de la salida exigida', () => {
     const t = linea({ decision: 'VENDER', tipo_evaluacion: 'posicion_abierta', salida: { hechas: 0, total: 2, siguiente: 1, nivel: '63', distancia: null, exigida: 'VENDER 25%', exigida_detalle: 'El precio llegó al nivel 63' } } as never, 'Por qué se vende');

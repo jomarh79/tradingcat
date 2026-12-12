@@ -14,8 +14,8 @@ const RESP: Record<string, unknown> = {
   '/api/webull/income-statement': { success: true, symbol: 'META', annual: [entrada(2024, 1200), entrada(2025, 1500)], ttm: { dilutedEps: 14 }, forwardEps: { eps: 16 } },
   'freq=annual': { data: [] }, 'freq=quarterly': { data: [] }, '/stock/metric': { metric: {} },
   'interval=1day': respuestaChart('META', '1day', DIARIAS_PRUEBA()),
-  '/api/fundamentals': { pe: 25, ownHistory: [{ year: 2023, endDate: '2023-12-31', eps: 10 }, { year: 2024, endDate: '2024-12-31', eps: 12 }] },
-  '/api/chart-data': { dailyCloses: [{ date: '2023-12-29', close: 200 }, { date: '2024-12-31', close: 300 }, { date: '2026-11-13', close: 100 }] },
+  '/api/fundamentals': { pe: 25, ownHistory: [{ year: 2022, endDate: '2022-12-31', eps: 8 }, { year: 2023, endDate: '2023-12-31', eps: 10 }, { year: 2024, endDate: '2024-12-31', eps: 12 }] },
+  '/api/chart-data': { dailyCloses: [{ date: '2022-12-30', close: 150 }, { date: '2023-12-29', close: 200 }, { date: '2024-12-31', close: 300 }, { date: '2026-11-13', close: 100 }] },
 };
 const fetchFn: FetchDatos = async (url, init) => {
   const k = Object.keys(RESP).find(x => url.includes(x) && (x !== '/api/chart-data' || init.method === 'POST') && !(x === 'interval=1day' && init.method === 'POST'));

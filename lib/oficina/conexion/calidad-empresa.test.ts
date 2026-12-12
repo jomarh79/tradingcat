@@ -165,8 +165,11 @@ describe('v0.110: tendencia clara del flujo de caja libre', () => {
   it('3 últimos positivos y crecientes con pérdidas anteriores pequeñas: sí', () => {
     expect(tendenciaFcfClara(a(500, 121, 115, -25, -7))).toBe(true);
   });
-  it('una pérdida anterior del 10 % o más del último año: no', () => {
-    expect(tendenciaFcfClara(a(500, 121, 115, -50, -7))).toBe(false);
+  it('v171 (caso SE): ya no importa el peso de las pérdidas anteriores', () => {
+    expect(tendenciaFcfClara(a(4500, 3000, 1800, -2000, -600))).toBe(true);
+  });
+  it('v171 (caso STLA): el deterioro reciente no es tendencia clara', () => {
+    expect(tendenciaFcfClara(a(-13500, -9600, 12100, 10900, 8600))).toBe(false);
   });
   it('los 3 últimos no crecen o alguno no es positivo: no', () => {
     expect(tendenciaFcfClara(a(500, 100, 115, -25, -7))).toBe(false);
@@ -209,7 +212,7 @@ describe('v0.112: bancos — la pregunta 3 se mide con la utilidad neta', () => 
     expect(c.fuente_flujo).toBe('estado_resultados');
   });
   it('utilidad neta con pérdidas repetidas: no hay compra', () => {
-    expect(banco([-1000, -500, 200, 300, 400], 450).fcf_consistente.estado).toBe('incumple');
+    expect(banco([-1000, -500, 400, 300, 200], 450).fcf_consistente.estado).toBe('incumple');
   });
   it('utilidad neta de los últimos 12 meses negativa: no hay compra', () => {
     expect(banco([10, 11, 12, 13, 14], -5).fcf_consistente.estado).toBe('incumple');
@@ -246,5 +249,15 @@ describe('v160: REIT (flujo operativo en la pregunta 3) y eléctricas (pregunta 
     const f = (fy: number, fcf: number, debt: number) => ({ fiscalYear: fy, cfo: fcf + 1e10, fcf, netStockIssRet: 0, netDebtIssRet: debt, cff: debt });
     const x = { success: true, annual: [f(2021, 5e8, 8e9), f(2022, 1e9, 4e9), f(2023, 1.75e9, 6e9), f(2024, 4.75e9, 11e9), f(2025, 3.2e9, 17e9)] };
     expect(evaluarCalidadEmpresa({ ticker: 'XYZ', perfil: perfil(150_000), webull_cash_flow: x, fcf_ttm: 3e9, industria: 'Technology', ahora: AHORA }).autofinanciado.estado).toBe('advertencia');
+  });
+});
+
+describe('v171 (caso PCAR): empresas con brazo financiero propio', () => {
+  it('la pregunta 4 no aplica a PCAR aunque entre deuda; a otra empresa sí le aplica', () => {
+    const wb = { success: true, annual: [2022, 2023, 2024, 2025, 2026].map(y => ({ fiscalYear: y, fcf: 100e6, netStockIssRet: 0, netDebtIssRet: 800e6, cff: 800e6 })) };
+    const pcar = evaluarCalidadEmpresa({ ticker: 'PCAR', perfil: perfil(56_000), webull_cash_flow: wb, fcf_ttm: 100e6, industria: 'Machinery', ahora: AHORA });
+    expect(pcar.autofinanciado.estado).toBe('no_aplica');
+    const otra = evaluarCalidadEmpresa({ ticker: 'XYZ', perfil: perfil(56_000), webull_cash_flow: wb, fcf_ttm: 100e6, industria: 'Machinery', ahora: AHORA });
+    expect(otra.autofinanciado.estado).toBe('advertencia');
   });
 });

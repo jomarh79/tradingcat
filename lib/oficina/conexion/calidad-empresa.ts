@@ -45,14 +45,11 @@ const objeto = (v: unknown): Record<string, unknown> | null => (typeof v === 'ob
 
 /** Años desde una fecha (YYYY-MM-DD) hasta `ahora`; null si no se puede leer. */
 /** v0.110 (decisión de Jaime, 1-dic; caso MDB): una empresa con menos de 4 de 5 años positivos se aprueba CON ADVERTENCIA si los 3 últimos años (de más reciente a más antiguo en `ultimos`) son positivos y crecientes y
- *  cada año anterior no positivo pesa menos del 10 % del flujo del último año. Los últimos 12 meses positivos se exigen fuera, en la regla. */
-export const PESO_MAX_PERDIDA_ANTERIOR = 0.1;
+ *  (v171, decisión de Jaime, 11-dic; caso SE: ya NO se mira el peso de las pérdidas anteriores, basta la tendencia de los 3 últimos años). Los últimos 12 meses positivos se exigen fuera, en la regla. */
 export function tendenciaFcfClara(ultimos: { fy: string; valor: number }[]): boolean {
   if (ultimos.length < 5) return false;
   const a = ultimos[0]!, b = ultimos[1]!, c = ultimos[2]!;
-  const antes = ultimos.slice(3);
-  if (!(a.valor > b.valor && b.valor > c.valor && c.valor > 0)) return false;
-  return antes.every(x => x.valor > 0 || Math.abs(x.valor) < PESO_MAX_PERDIDA_ANTERIOR * a.valor);
+  return a.valor > b.valor && b.valor > c.valor && c.valor > 0;
 }
 
 export function aniosDesde(fecha: unknown, ahora: string): number | null {
@@ -77,6 +74,9 @@ const ELECTRICA_RE = /\butilit/i;
 export function esElectrica(industria: string | null | undefined, industrias_webull?: string[]): boolean {
   return ELECTRICA_RE.test(industria ?? '') || (industrias_webull ?? []).some(x => ELECTRICA_RE.test(x));
 }
+
+/** v171 (decisión de Jaime, 11-dic; caso PCAR): empresas con brazo financiero propio (prestan o arriendan lo que fabrican): su deuda financia esa cartera y no el crecimiento del negocio; la pregunta 4 NO les aplica. Lista fija editable. */
+export const BRAZO_FINANCIERO_POR_TICKER: ReadonlySet<string> = new Set(['PCAR', 'F', 'GM', 'CAT', 'DE']);
 
 interface EntradaCalidad {
   ticker?: string;
@@ -183,7 +183,7 @@ export function evaluarCalidadEmpresa(e: EntradaCalidad): CalidadEmpresa {
     const maxPosibles = positivos + faltan;
     if (ttm !== null && ttm <= 0) fcf_regla = { estado: 'incumple', texto: `${mDe} de los últimos 12 meses no es ${pos}: no hay compra.${notaBanco}` };
     else if (faltan === 0 && maxPosibles < ANIOS_FCF_POSITIVOS_MIN && tendenciaFcfClara(ultimos)) {   // v0.115: sin dato de los últimos 12 meses tampoco bloquea (igual que en el caso de 4 de 5): queda dicho en el texto
-      fcf_regla = { estado: 'advertencia', texto: `${M} ${pos} en ${positivos} de los últimos ${ANIOS_FCF} años, pero con tendencia clara: los 3 últimos años son positivos y crecientes, ${ttm === null ? '' : 'los últimos 12 meses son positivos y '}las pérdidas anteriores son pequeñas frente al último año. Se aprueba con advertencia.${ttm === null ? ' No hay dato de los últimos 12 meses en el proveedor: revísalo a mano.' : ''}` };
+      fcf_regla = { estado: 'advertencia', texto: `${M} ${pos} en ${positivos} de los últimos ${ANIOS_FCF} años, pero con tendencia clara: los 3 últimos años son positivos y crecientes, ${ttm === null ? '' : 'los últimos 12 meses son positivos y '}los años negativos quedaron atrás. Se aprueba con advertencia.${ttm === null ? ' No hay dato de los últimos 12 meses en el proveedor: revísalo a mano.' : ''}` };
     }
     else if (maxPosibles < ANIOS_FCF_POSITIVOS_MIN) fcf_regla = { estado: 'incumple', texto: `${M} ${pos} en ${positivos} de ${ultimos.length} años leídos; se exigen ${ANIOS_FCF_POSITIVOS_MIN} de ${ANIOS_FCF}: no hay compra.${notaBanco}` };
     else if (faltan > 0) {
@@ -202,6 +202,7 @@ export function evaluarCalidadEmpresa(e: EntradaCalidad): CalidadEmpresa {
   if (reit) auto = { estado: 'no_aplica', texto: 'REIT: está obligado por ley a repartir la mayor parte de su utilidad y crece con deuda y emisión de forma recurrente; esta pregunta no le aplica.' };
   else if (electrica) auto = { estado: 'no_aplica', texto: 'Empresa eléctrica (utility): financia sus plantas y redes con deuda de forma estructural y los reguladores se la recuperan en tarifas; esta pregunta no le aplica.' };
   else if (financiera) auto = { estado: 'no_aplica', texto: 'Empresa financiera: no se evalúa con flujo de caja.' };
+  else if (e.ticker != null && BRAZO_FINANCIERO_POR_TICKER.has(e.ticker.toUpperCase())) auto = { estado: 'no_aplica', texto: 'Empresa con brazo financiero propio: la deuda que emite financia sus préstamos y arrendamientos a clientes, no el crecimiento del negocio; esta pregunta no le aplica.' };
   else {
     const anios = ultimos.slice(0, ANIOS_AUTOFINANCIADO).map(x => x.fy);
     const conFin = anios.filter(fy => financiamiento[fy] !== undefined);
