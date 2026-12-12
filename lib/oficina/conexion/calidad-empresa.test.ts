@@ -261,3 +261,11 @@ describe('v171 (caso PCAR): empresas con brazo financiero propio', () => {
     expect(otra.autofinanciado.estado).toBe('advertencia');
   });
 });
+
+describe('v172: moneda del flujo de caja', () => {
+  it('toma la moneda de Webull (STLA en EUR) y por omisión USD', () => {
+    const wb = (cur: string | undefined) => ({ success: true, annual: [2022, 2023, 2024, 2025, 2026].map(y => ({ fiscalYear: y, ...(cur ? { currency: cur } : {}), fcf: 100e6, netStockIssRet: 0, netDebtIssRet: 0, cff: 0 })) });
+    expect(evaluarCalidadEmpresa({ ticker: 'XYZ', perfil: perfil(56_000), webull_cash_flow: wb('EUR'), fcf_ttm: 1, industria: 'Technology', ahora: AHORA }).fcf_consistente.moneda).toBe('EUR');
+    expect(evaluarCalidadEmpresa({ ticker: 'XYZ', perfil: perfil(56_000), webull_cash_flow: wb(undefined), fcf_ttm: 1, industria: 'Technology', ahora: AHORA }).fcf_consistente.moneda).toBe('USD');
+  });
+});

@@ -32,3 +32,15 @@ describe('webull-revision', () => {
     expect(r.avisos.join(' ')).toContain('campos recibidos: foo, bar');
   });
 });
+
+describe('v172 (caso NVO): empresa que reporta solo en su moneda', () => {
+  it('toma el flujo y el balance en DKK cuando no hay fila en USD; si hay las dos, usa la de USD', () => {
+    const flujoDkk = { success: true, annual: [{ fiscalYear: 2024, endDate: '2024-12-31', currency: 'DKK', fcf: 69.7e9 }, { fiscalYear: 2025, endDate: '2025-12-31', currency: 'DKK', fcf: 29e9 }] };
+    const balDkk = { success: true, annual: [{ fiscalYear: 2025, endDate: '2025-12-31', currency: 'DKK', totalAssets: 500, longTermDebt: 100, currentDebt: 20 }] };
+    const r = itemsRevisionDesdeWebull(balDkk, flujoDkk, []);
+    expect(r.items.find(i => i.campo === 'flujo_caja_libre_fy2025')?.valor).toBe(29e9);
+    expect(r.items.find(i => i.campo === 'activos_totales_fy2025')?.valor).toBe(500);
+    const doble = { success: true, annual: [{ fiscalYear: 2025, endDate: '2025-12-31', currency: 'EUR', fcf: 10 }, { fiscalYear: 2025, endDate: '2025-12-31', currency: 'USD', fcf: 11 }] };
+    expect(itemsRevisionDesdeWebull(null, doble, []).items.find(i => i.campo === 'flujo_caja_libre_fy2025')?.valor).toBe(11);
+  });
+});

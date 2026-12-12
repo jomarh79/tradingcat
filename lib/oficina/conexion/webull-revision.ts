@@ -1,7 +1,7 @@
 // v139: completa los datos de la revisión semestral PMP-11 con Webull (balance y flujo de caja anual) SOLO donde Finnhub no trae el dato de ese año.
 // Nunca pisa un dato que ya exista y nunca rellena con cero: si Webull no trae el campo, se avisa con los nombres que sí llegaron.
 import type { ItemDato } from '../agentes-ia/validar-fundamental';
-import { MONEDA_PRECIO, monedaDeFila } from './moneda-anual';
+import { MONEDA_PRECIO, monedaDeFila, unaFilaPorAnio } from './moneda-anual';
 
 export const RUTA_WEBULL_BALANCE = '/api/webull/balance-sheet';
 export const RUTA_WEBULL_FLUJO = '/api/webull/cash-flow';
@@ -62,7 +62,8 @@ export function itemsRevisionDesdeWebull(balance: unknown, flujo: unknown, exist
   };
 
   // flujo de caja libre anual (operativo + inversión en activos fijos, ya calculado por /api/webull/cash-flow)
-  const fl = anuales(flujo).filter(f => monedaDeFila(f) === MONEDA_PRECIO);
+  // v172 (caso NVO): una fila por año, la de USD si existe y si no la de la moneda del reporte (DKK, EUR…); la revisión solo compara signos y porcentajes del mismo año/empresa, no cambia con la moneda.
+  const fl = unaFilaPorAnio(anuales(flujo).filter((f): f is Record<string, unknown> & { fiscalYear: number } => aNum(f['fiscalYear']) !== null) as (Record<string, unknown> & { fiscalYear: number })[]);
   let nuevosFcf = 0;
   for (const f of fl) {
     const fy = aNum(f['fiscalYear']); const fcf = aNum(f['fcf']);
@@ -74,7 +75,7 @@ export function itemsRevisionDesdeWebull(balance: unknown, flujo: unknown, exist
   if (nuevosFcf > 0) avisos.push(`Flujo de caja libre: ${nuevosFcf} año(s) completados con Webull (Finnhub no los traía)`);
 
   // balance
-  const ba = anuales(balance).filter(f => monedaDeFila(f) === MONEDA_PRECIO);
+  const ba = unaFilaPorAnio(anuales(balance).filter((f): f is Record<string, unknown> & { fiscalYear: number } => aNum(f['fiscalYear']) !== null) as (Record<string, unknown> & { fiscalYear: number })[]);
   let nuevosBal = 0;
   for (const f of ba) {
     const fy = aNum(f['fiscalYear']);

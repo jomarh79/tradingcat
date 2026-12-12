@@ -137,7 +137,7 @@ export function resumenSimple(e: EntradaResumenSimple): { lineas: LineaResumen[]
 
   if (e.recompra) {
     const s = e.recompra.senales.map(x => SENAL[x]).filter((x): x is string => !!x);
-    L.push({ titulo: 'Precio y señal técnica', texto: e.recompra.disparada && s.length > 0 ? `${s.join('; ')}, y eso da señal de recompra.` : 'ninguna señal técnica de recompra está activa.' });
+    L.push({ titulo: 'Precio y señal técnica', texto: e.recompra.disparada && s.length > 0 ? `${s.join('; ')}, y eso da señal de recompra${e.recompra.condicion?.vigilancia_tp === true ? ', pero no se recompra: TP1, TP2 y TP3 están llenos (posición en vigilancia)' : ''}.` : 'ninguna señal técnica de recompra está activa.' });
   }
 
   const p = e.per;

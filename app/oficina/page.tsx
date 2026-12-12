@@ -71,7 +71,7 @@ interface Detalle {
   recompra?: { portafolio: 'PMP' | 'PLP'; monto: string | null; disparada: boolean; por_stop: boolean; por_senal: boolean; precio_actual: string | null; stop: string | null; senales_cumplidas: string[]; faltantes: string[]; condicion?: { permitida: boolean | null; en_perdida: boolean | null; venta_parcial_con_ganancia: boolean | null; vigilancia_tp?: boolean; detalle: string } | null } | null
   entrada_pcp?: { confirmada: boolean; senales_minimas: number | null; fuerza: string | null; no_evaluables: string[]; cumplidas: { id: string; detalle: string }[] } | null
   preguntas_negocio?: { como_gana_dinero: { estado: string | null; frases: string[]; texto: string | null }; ventaja_competitiva: { estado: string | null; existe: string | null; cual: string | null; texto: string | null }; modelo: string | null; avisos: string[] } | null
-  calidad_empresa?: { tamano: string | null; capitalizacion_millones: number | null; historial_anios: number | null; tamano_regla: { estado: string | null; texto: string | null }; historial_regla: { estado: string | null; texto: string | null }; fcf_consistente: { estado: string | null; texto: string | null; anios: { fy: string; valor: number }[]; positivos: number | null; ttm: number | null; metrica?: 'fcf' | 'utilidad_neta' | 'flujo_operativo' }; autofinanciado: { estado: string | null; texto: string | null }; fuente_flujo?: string | null; avisos: string[] } | null
+  calidad_empresa?: { tamano: string | null; capitalizacion_millones: number | null; historial_anios: number | null; tamano_regla: { estado: string | null; texto: string | null }; historial_regla: { estado: string | null; texto: string | null }; fcf_consistente: { estado: string | null; texto: string | null; anios: { fy: string; valor: number }[]; positivos: number | null; ttm: number | null; metrica?: 'fcf' | 'utilidad_neta' | 'flujo_operativo'; moneda?: string }; autofinanciado: { estado: string | null; texto: string | null }; fuente_flujo?: string | null; avisos: string[] } | null
   salud_financiera?: { resumen: string | null; texto: string | null; financiera?: boolean; industria?: string | null; ganancias: { estado: string | null; ttm: number | null; anual: number | null; fy: string | null }; flujo_caja: { estado: string | null; ttm: number | null; anual: number | null; fy: string | null }; avisos: string[] } | null
   dividendo_pmp?: { estado: string | null; texto: string | null; rendimiento_actual: number | null; rendimiento_promedio: number | null; puntos: number | null; anios_cubiertos: number | null; ultimo_dividendo: { fecha: string | null; monto: number | null } | null } | null
   revision_pmp11?: { resultado: string; motivos: string[]; anios: number | null; anualizado_pct: number | null; minimo_pct: number; deterioros: number; sin_datos: number; criterios: { codigo: string; estado: string; detalle: string }[]; avisos: string[] } | null
@@ -93,7 +93,7 @@ const COLOR_ESTADO: Record<string, string> = { completada: C.success, bloqueada:
 const COLOR_AGENTE: Record<string, string> = { ok: C.success, error: C.danger, ausente: C.warning, no_ejecutado: '#666' }
 
 /** v0.109: flujo de caja libre por año como barras (verde positivo, rojo negativo), de más antiguo a más reciente; al final los últimos 12 meses si existen. Valores en USD → millones. */
-function GraficaFlujoCaja({ anios, ttm, fuente, metrica }: { anios: { fy: string; valor: number }[]; ttm: number | null; fuente: string | null; metrica?: 'fcf' | 'utilidad_neta' | 'flujo_operativo' }) {
+function GraficaFlujoCaja({ anios, ttm, fuente, metrica, moneda }: { anios: { fy: string; valor: number }[]; ttm: number | null; fuente: string | null; metrica?: 'fcf' | 'utilidad_neta' | 'flujo_operativo'; moneda?: string }) {
   const barras = [...anios].sort((a, b) => a.fy.localeCompare(b.fy)).map(a => ({ et: a.fy.replace(/^fy/i, 'FY'), v: a.valor }))
   if (ttm !== null) barras.push({ et: '12 m', v: ttm })
   if (barras.length === 0) return null
@@ -103,7 +103,7 @@ function GraficaFlujoCaja({ anios, ttm, fuente, metrica }: { anios: { fy: string
   const fmt = (v: number) => { const m = v / 1e6; return Math.abs(m) >= 1000 ? `${(m / 1000).toFixed(1)}B` : `${Math.round(m).toLocaleString('en-US')}M` }
   return (
     <div style={{ margin: '4px 0 8px' }}>
-      <div style={{ fontSize: 11, color: '#888', marginBottom: 2 }}>{metrica === 'utilidad_neta' ? 'Utilidad neta anual' : metrica === 'flujo_operativo' ? 'Flujo operativo anual' : 'Flujo de caja libre anual'} (USD){fuente ? ` · ${fuente === 'finnhub' ? 'Finnhub' : 'Webull'}` : ''}</div>
+      <div style={{ fontSize: 11, color: '#888', marginBottom: 2 }}>{metrica === 'utilidad_neta' ? 'Utilidad neta anual' : metrica === 'flujo_operativo' ? 'Flujo operativo anual' : 'Flujo de caja libre anual'} ({moneda ?? 'USD'}){fuente ? ` · ${fuente === 'finnhub' ? 'Finnhub' : 'Webull'}` : ''}</div>
       <svg width="100%" viewBox={`0 0 ${barras.length * W + 8} ${H + 16}`} style={{ maxWidth: barras.length * W + 8, display: 'block' }} role="img" aria-label="Flujo de caja libre por año">
         <line x1="0" x2={barras.length * W + 8} y1={base} y2={base} stroke="#333" strokeWidth="1" />
         {barras.map((b, i) => {
@@ -281,7 +281,7 @@ export default function OficinaPage() {
                 <div key={pregunta} style={{ marginBottom: 6 }}>
                   <div style={{ fontSize: 12, fontWeight: 700 }}>{pregunta} <span style={{ color }}>{marca}</span></div>
                   <div style={{ fontSize: 11, color: '#aaa' }}>{texto}</div>
-                  {pregunta.startsWith('3.') && d.calidad_empresa && <GraficaFlujoCaja anios={d.calidad_empresa.fcf_consistente.anios} ttm={d.calidad_empresa.fcf_consistente.ttm} fuente={d.calidad_empresa.fuente_flujo ?? null} metrica={d.calidad_empresa.fcf_consistente.metrica} />}
+                  {pregunta.startsWith('3.') && d.calidad_empresa && <GraficaFlujoCaja anios={d.calidad_empresa.fcf_consistente.anios} ttm={d.calidad_empresa.fcf_consistente.ttm} fuente={d.calidad_empresa.fuente_flujo ?? null} metrica={d.calidad_empresa.fcf_consistente.metrica} moneda={d.calidad_empresa.fcf_consistente.moneda} />}
                 </div>
               )
             })}
@@ -496,7 +496,7 @@ export default function OficinaPage() {
           <Seccion titulo={`Recompra (${d.recompra.portafolio} · ${d.recompra.monto ?? '—'} USD)`}>
             <div style={{ fontSize: 12, color: d.recompra.disparada ? C.warning : '#ccc', fontWeight: d.recompra.disparada ? 700 : 400 }}>
               {d.recompra.disparada
-                ? <>Toca recompra de {d.recompra.monto ?? '—'} USD{d.recompra.por_stop ? <> · el cierre ({d.recompra.precio_actual ?? '—'}) está en o bajo el stop ({d.recompra.stop ?? '—'})</> : null}{d.recompra.por_senal ? <> · señal de recompra: {d.recompra.senales_cumplidas.map(etiqueta).join(', ') || '—'}</> : null}</>
+                ? <>{d.recompra.condicion?.vigilancia_tp === true ? '(Bloqueada por la marca de vigilancia) ' : ''}Toca recompra de {d.recompra.monto ?? '—'} USD{d.recompra.por_stop ? <> · el cierre ({d.recompra.precio_actual ?? '—'}) está en o bajo el stop ({d.recompra.stop ?? '—'})</> : null}{d.recompra.por_senal ? <> · señal de recompra: {d.recompra.senales_cumplidas.map(etiqueta).join(', ') || '—'}</> : null}</>
                 : <>No toca recompra: el cierre ({d.recompra.precio_actual ?? '—'}) está sobre el stop ({d.recompra.stop ?? 'sin stop'}) y no hay señal de recompra · <b>MANTENER</b></>}
             </div>
             <div style={{ fontSize: 11, color: '#777', marginTop: 4 }}>
@@ -504,8 +504,10 @@ export default function OficinaPage() {
             </div>
             {d.recompra.condicion && (() => {
               const c = d.recompra.condicion
-              const color = c.permitida === true ? C.success : c.permitida === false ? C.danger : C.warning
-              const frase = c.permitida === true
+              const color = c.vigilancia_tp === true ? C.danger : c.permitida === true ? C.success : c.permitida === false ? C.danger : C.warning
+              const frase = c.vigilancia_tp === true
+                ? 'NO se recompra: TP1, TP2 y TP3 de este trade están llenos (posición en vigilancia), aunque haya señal. La regla de pérdida de abajo no la reactiva.'
+                : c.permitida === true
                 ? (c.en_perdida ? 'SÍ se puede recomprar: el trade va perdiendo, y comprar más baja tu precio promedio.' : 'SÍ se puede recomprar: aunque el trade va ganando, ya vendiste una parte con ganancia antes.')
                 : c.permitida === false
                   ? 'NO se recompra: el trade va ganando y todavía no has vendido nada con ganancia.'

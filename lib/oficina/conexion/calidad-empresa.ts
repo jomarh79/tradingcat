@@ -32,7 +32,7 @@ export interface CalidadEmpresa {
   historial_anios: number | null;
   historial_regla: ReglaCalidad;
   /** Pregunta 3. */
-  fcf_consistente: ReglaCalidad & { anios: { fy: string; valor: number }[]; positivos: number; ttm: number | null; metrica: 'fcf' | 'utilidad_neta' | 'flujo_operativo' };
+  fcf_consistente: ReglaCalidad & { anios: { fy: string; valor: number }[]; positivos: number; ttm: number | null; metrica: 'fcf' | 'utilidad_neta' | 'flujo_operativo'; moneda?: string };
   /** Pregunta 4. */
   autofinanciado: ReglaCalidad;
   /** De dónde salieron los años de flujo de caja. */
@@ -129,8 +129,10 @@ export function evaluarCalidadEmpresa(e: EntradaCalidad): CalidadEmpresa {
   let fuente_flujo: CalidadEmpresa['fuente_flujo'] = null;
   const wb = objeto(e.webull_cash_flow);
   const filasWb = (Array.isArray(wb?.['annual']) ? (wb!['annual'] as unknown[]) : []).map(objeto).filter((x): x is Record<string, unknown> => x !== null && num(x['fiscalYear']) !== null && num(x['fcf']) !== null);
+  let monedaFlujo = 'USD';
   if (filasWb.length > 0) {
     fuente_flujo = 'webull';
+    monedaFlujo = typeof filasWb[0]!['currency'] === 'string' && (filasWb[0]!['currency'] as string).trim() !== '' ? (filasWb[0]!['currency'] as string).trim().toUpperCase() : 'USD';   // v172: Webull da el flujo en la moneda del reporte (NVO en DKK, STLA en EUR)
     for (const f of filasWb) {
       const fy = `fy${String(num(f['fiscalYear']))}`;
       fcf.push({ fy, valor: num(f['fcf']) as number });
@@ -218,7 +220,7 @@ export function evaluarCalidadEmpresa(e: EntradaCalidad): CalidadEmpresa {
     }
   }
 
-  return { tamano, capitalizacion_millones: cap, tamano_regla, historial_anios: historial, historial_regla, fcf_consistente: { ...fcf_regla, anios: ultimos, positivos, ttm, metrica: usaOperativo ? 'flujo_operativo' : financiera ? 'utilidad_neta' : 'fcf' }, autofinanciado: auto, fuente_flujo, avisos };
+  return { tamano, capitalizacion_millones: cap, tamano_regla, historial_anios: historial, historial_regla, fcf_consistente: { ...fcf_regla, anios: ultimos, positivos, ttm, metrica: usaOperativo ? 'flujo_operativo' : financiera ? 'utilidad_neta' : 'fcf', moneda: monedaFlujo }, autofinanciado: auto, fuente_flujo, avisos };
 }
 
 /** ¿Algo de la calidad impide comprar? Lo usa el Motor: tamaño, historial y flujo de caja libre. Las advertencias no bloquean. */

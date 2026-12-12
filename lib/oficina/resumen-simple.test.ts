@@ -151,3 +151,10 @@ describe('v170: señal concreta y recompra por nivel', () => {
     expect(t).toContain('recompra');
   });
 });
+
+describe('v172: señal de recompra con marca de vigilancia', () => {
+  it('dice que no se recompra aunque haya señal', () => {
+    const r = resumenSimple({ decision: 'VENDER', tipo_evaluacion: 'posicion_abierta', recompra: { disparada: true, senales: ['KONCORDE_BAJO_CERO'], condicion: { permitida: true, en_perdida: true, vigilancia_tp: true } } });
+    expect(r.lineas.find(x => x.titulo === 'Precio y señal técnica')?.texto).toContain('no se recompra');
+  });
+});
