@@ -404,8 +404,8 @@ function RatioMiniChart({ title, color, data, vacio }: { title: string; color: s
 
 // Tabla de distancia del precio a cada media móvil
 
-const isMobile = useIsMobile()
 function MaTable({ title, rows }: { title: string; rows: { key: string; label: string; dist: number | null }[] }) {
+  const isMobile = useIsMobile()
   return (
     <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: '10px 14px', ...(isMobile ? { flex: '1 1 140px', minWidth: 0 } : { width: 160 }) }}>
       <div style={{ fontSize: 9, color: '#666', fontWeight: 700, letterSpacing: 0.5, marginBottom: 8, textTransform: 'uppercase' }}>
