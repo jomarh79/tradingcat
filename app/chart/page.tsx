@@ -794,9 +794,13 @@ const projection = useMemo(() => {
     const invested = Number(selectedTrade.total_invested || 0)
     const avgCost = qty > 0 ? invested / qty : Number(selectedTrade.entry_price || 0)
 
-    if (avgCost > 0) addLine(avgCost, C.warning, 'Posicion')
-
-        // Precio de referencia: cotización en vivo; si no hay, el último precio guardado del trade o el último cierre
+    // Posición: % del precio actual contra tu precio promedio (negativo = vas perdiendo; positivo = vas ganando)
+    if (avgCost > 0) {
+      const pctPos = curPrice > 0 ? ((curPrice - avgCost) / avgCost) * 100 : null
+      addLine(avgCost, C.warning, pctPos == null ? 'Posición' : `Posición ${pctPos >= 0 ? '+' : '-'}${Math.abs(pctPos).toFixed(1)}%`)
+    }
+    
+    // Precio de referencia: cotización en vivo; si no hay, el último precio guardado del trade o el último cierre
     const curPrice =
       liveQuote?.price ??
       (Number(selectedTrade.last_price) ||
