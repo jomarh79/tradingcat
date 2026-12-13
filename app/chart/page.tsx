@@ -10,6 +10,7 @@ import { supabase } from '@/lib/supabase'
 import { rsiSeries, macdSeries, adxSeries, koncordeSeries, detectCandlePatterns, mogalefBandsSeries } from '@/lib/indicators'
 import AppShell from '../AppShell'
 import { BarChart2 } from 'lucide-react'
+import { useIsMobile } from '@/lib/useIsMobile'
 
 import { buildProjection } from '@/lib/projection'
 
@@ -440,6 +441,9 @@ const diffPct = (own: number | null, ref: number | null) =>
 function ChartPageInner() {
   const searchParams = useSearchParams()
   const ticker = (searchParams.get('ticker') || '').toUpperCase()
+  const isMobile = useIsMobile()
+  // Botones de filtro: más grandes en celular
+  const fb = (active: boolean): React.CSSProperties => ({ ...filterBtn(active), ...(isMobile ? { padding: '9px 12px', fontSize: 11 } : {}) })
 
   const [interval, setIntervalSel] = useState<Interval>('1day')
   const [loading, setLoading] = useState(false)
@@ -631,6 +635,7 @@ const projection = useMemo(() => {
       height: CHART_HEIGHT,
       rightPriceScale: { borderColor: '#222' },
       timeScale: { borderColor: '#222', timeVisible: interval === '45min', rightOffset: 6 },
+      ...(isMobile ? { handleScroll: { vertTouchDrag: false } } : {}), // en celular el dedo vertical desplaza la página, no la gráfica
     })
     chartRef.current = chart
     // El chart es nuevo: se invalidan las referencias a series/líneas del anterior
@@ -777,9 +782,9 @@ const projection = useMemo(() => {
     tradePriceLinesRef.current = []
     if (!selectedTrade) return
 
-    const addLine = (price: number, color: string, title: string) => {
+        const addLine = (price: number, color: string, title: string, lineStyle = 2) => {
       tradePriceLinesRef.current.push(candleSeries.createPriceLine({
-        price, color, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title,
+        price, color, lineWidth: 1, lineStyle, axisLabelVisible: true, title,
       }))
     }
 
@@ -789,10 +794,24 @@ const projection = useMemo(() => {
 
     if (avgCost > 0) addLine(avgCost, C.warning, 'Posicion')
     if (selectedTrade.stop_loss) addLine(Number(selectedTrade.stop_loss), C.danger, 'SL')
-    ;[selectedTrade.take_profit_1, selectedTrade.take_profit_2, selectedTrade.take_profit_3].forEach(tp => {
-      if (tp) addLine(Number(tp), '#f97316', 'TP')
+        // Precio de referencia: cotización en vivo; si no hay, el último precio guardado del trade o el último cierre
+    const curPrice =
+      liveQuote?.price ??
+      (Number(selectedTrade.last_price) ||
+        (chartData?.candles?.length ? chartData.candles[chartData.candles.length - 1].close : 0))
+
+    ;[
+      { n: 1, tp: selectedTrade.take_profit_1, hit: selectedTrade.tp1_hit },
+      { n: 2, tp: selectedTrade.take_profit_2, hit: selectedTrade.tp2_hit },
+      { n: 3, tp: selectedTrade.take_profit_3, hit: selectedTrade.tp3_hit },
+    ].forEach(({ n, tp, hit }) => {
+      if (!tp) return
+      const price = Number(tp)
+      if (hit) { addLine(price, '#6b7280', `TP${n} vendido`, 1); return } // ya cumplido: gris tenue, punteada, sin porcentaje
+      const pct = curPrice > 0 ? ((curPrice - price) / price) * 100 : null // negativo = falta; positivo = ya lo superó
+      addLine(price, '#f97316', pct == null ? `TP${n}` : `TP${n} ${pct >= 0 ? '+' : '-'}${Math.abs(pct).toFixed(1)}%`)
     })
-  }, [chartData, interval, selectedTrade])
+    }, [chartData, interval, selectedTrade, liveQuote])
 
   // ══════════════════════════════════════════════════════════════════════
   // EFECTO 3 — Líneas de máximo/mínimo histórico (10 años).
@@ -1153,18 +1172,18 @@ useEffect(() => {
 
         <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
           {INTERVALS.map(iv => (
-            <button key={iv.value} onClick={() => setIntervalSel(iv.value)} disabled={loading} style={filterBtn(interval === iv.value)}>
+            <button key={iv.value} onClick={() => setIntervalSel(iv.value)} disabled={loading} style={fb(interval === iv.value)}>
               {iv.label}
             </button>
           ))}
           <span style={{ width: 1, background: '#222', margin: '2px 4px' }} />
-          <button onClick={() => setShowRSI(v => !v)} style={filterBtn(showRSI)}>RSI</button>
-          <button onClick={() => setShowMACD(v => !v)} style={filterBtn(showMACD)}>MACD</button>
-          <button onClick={() => setShowKoncorde(v => !v)} style={filterBtn(showKoncorde)}>Koncorde</button>
-          <button onClick={() => setShowADX(v => !v)} style={filterBtn(showADX)}>ADX</button>
-          <button onClick={() => setShowPatterns(v => !v)} style={filterBtn(showPatterns)}>Patrones</button>
-          <button onClick={() => setShowMogalef(v => !v)} style={filterBtn(showMogalef)}>Mogalef</button>
-          <button onClick={() => setShowProjection(v => !v)} style={filterBtn(showProjection)}>Proyección 5V</button>
+          <button onClick={() => setShowRSI(v => !v)} style={fb(showRSI)}>RSI</button>
+          <button onClick={() => setShowMACD(v => !v)} style={fb(showMACD)}>MACD</button>
+          <button onClick={() => setShowKoncorde(v => !v)} style={fb(showKoncorde)}>Koncorde</button>
+          <button onClick={() => setShowADX(v => !v)} style={fb(showADX)}>ADX</button>
+          <button onClick={() => setShowPatterns(v => !v)} style={fb(showPatterns)}>Patrones</button>
+          <button onClick={() => setShowMogalef(v => !v)} style={fb(showMogalef)}>Mogalef</button>
+          <button onClick={() => setShowProjection(v => !v)} style={fb(showProjection)}>Proyección 5V</button>
         </div>
 
         {!ticker && (
@@ -1190,7 +1209,7 @@ useEffect(() => {
                 Actualizando...
               </div>
             )}
-            <div ref={containerRef} style={{ width: '100%', height: CHART_HEIGHT }} />
+            <div ref={containerRef} style={{ width: '100%', height: isMobile ? 460 : CHART_HEIGHT }} />
           </div>
         )}
 
@@ -1200,7 +1219,7 @@ useEffect(() => {
           <span>Forma: ● Corto ▪ Mediano ▲ Largo ▼ ETF</span>
           <span style={{ color: '#444' }}>|</span>
           <span><span style={{ color: C.warning }}>┄</span> Costo promedio</span>
-          <span><span style={{ color: '#f97316' }}>┄</span> TP1 / TP2 / TP3</span>
+          <span><span style={{ color: '#f97316' }}>┄</span> TP1 / TP2 / TP3 (% a la meta) · <span style={{ color: '#6b7280' }}>┄</span> TP</span>
           <span><span style={{ color: C.danger }}>┄</span> Stop loss</span>
           <span style={{ color: '#444' }}>|</span>
           {maKeysFor(interval).map(key => (
