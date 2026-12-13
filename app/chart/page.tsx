@@ -820,7 +820,7 @@ const projection = useMemo(() => {
       if (!tp) return
       const price = Number(tp)
       if (hit) { addLine(price, '#6b7280', `TP${n} `, 1); return } // ya cumplido: gris tenue, punteada, sin porcentaje
-      const pct = curPrice > 0 ? ((curPrice - price) / price) * 100 : null // negativo = falta; positivo = ya lo superó
+        const pct = curPrice > 0 ? ((curPrice - price) / curPrice) * 100 : null // sobre el precio actual; negativo = falta; positivo = ya lo superó
       addLine(price, '#f97316', pct == null ? `TP${n}` : `TP${n} ${pct >= 0 ? '+' : '-'}${Math.abs(pct).toFixed(1)}%`)
     })
     }, [chartData, interval, selectedTrade, liveQuote])
