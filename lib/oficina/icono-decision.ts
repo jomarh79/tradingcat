@@ -12,7 +12,7 @@ export function iconoDeDecision(decision: string | null | undefined): IconoDecis
   }
 }
 
-export interface IconoCorrida { icono: IconoDecision; corrida_id: string | null; decision: string; iniciada_at: string | null }
+export interface IconoCorrida { icono: IconoDecision; corrida_id: string | null; decision: string; iniciada_at: string | null; /** v173 (Watchlist): qué falta o qué bloquea, en pocas palabras. */ etiqueta?: string | null }
 
 /** Filas de oficina_corridas_historial (cualquier orden) → ticker → icono de la corrida más reciente que tenga icono (con su corrida_id para abrir el resultado). */
 export type ModoIconos = 'abiertos' | 'watchlist';

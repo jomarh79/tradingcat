@@ -294,7 +294,7 @@ export default function OficinaPage() {
         {(() => {
           const fund = d.agentes.find(a => a.agente === 'fundamental')
           const r = resumenSimple({
-            decision: d.corrida.decision, tipo_evaluacion: d.corrida.tipo_evaluacion,
+            decision: d.corrida.decision, tipo_evaluacion: d.corrida.tipo_evaluacion, portafolio: d.corrida.portafolio_codigo, entrada: d.entrada_pcp ? { confirmada: d.entrada_pcp.confirmada, minimas: d.entrada_pcp.senales_minimas, cumplidas: d.entrada_pcp.cumplidas.length } : null,
             fundamental: fund ? { veredicto: fund.veredicto, puntaje: fund.puntaje } : null,
             salud_resumen: d.salud_financiera?.resumen ?? null,
             dividendo: d.dividendo_pmp ? { estado: d.dividendo_pmp.estado, actual: d.dividendo_pmp.rendimiento_actual, promedio: d.dividendo_pmp.rendimiento_promedio } : null,
@@ -306,7 +306,7 @@ export default function OficinaPage() {
             proyeccion_motivo: d.valuacion && d.valuacion.ganancia_anualizada_pct === null ? motivoProyeccion(d.valuacion) : null,
             proyeccion_aviso: avisoProyeccion(d.valuacion),
             salida_pcp: d.salida_pcp ? { motivo: d.salida_pcp.motivo, nivel: d.salida_pcp.nivel_alcanzado, exigida: d.salida_pcp.exigida ? { decision: d.salida_pcp.exigida.decision, porcentaje: d.salida_pcp.exigida.porcentaje } : null, senal_salida: d.salida_pcp.senal_salida, nivel_ignorado: d.salida_pcp.senal_nivel_ignorada, nivel_recompra: d.salida_pcp.senal_nivel_recompra, senales: d.salida_pcp.senales_salida, costo: d.salida_pcp.costo_promedio, precio: d.salida_pcp.precio_actual } : null,
-            calidad: d.calidad_empresa ? { p3: d.calidad_empresa.fcf_consistente, p4: d.calidad_empresa.autofinanciado } : null,
+            calidad: d.calidad_empresa ? { p3: d.calidad_empresa.fcf_consistente, p4: d.calidad_empresa.autofinanciado, tamano: d.calidad_empresa.tamano_regla, historial: d.calidad_empresa.historial_regla } : null,
             faltantes: [...d.datos_faltantes, ...d.datos_vencidos.map(x => `vencido: ${x}`)],
             motivos: d.motivos.map(m => `${m.codigo}: ${m.detalle}`),
           })
@@ -314,7 +314,7 @@ export default function OficinaPage() {
           return (
             <Seccion titulo={`${d.corrida.ticker ?? ''} en palabras simples`}>
               {r.lineas.map((l, i) => (
-                <div key={i} style={{ fontSize: 13, marginBottom: 5, color: l.titulo === 'Resultado' || l.titulo.startsWith('Por qué se ') || l.titulo === 'Por qué bajo vigilancia' ? colorDecision(d.corrida.decision) : (l.titulo === 'Revisión semestral' && l.texto.startsWith('toca REVISAR')) || l.titulo === 'Marca de vigilancia' ? C.danger : '#ddd', fontWeight: l.titulo === 'Resultado' || l.titulo === 'Marca de vigilancia' || (l.titulo === 'Revisión semestral' && l.texto.startsWith('toca REVISAR')) ? 700 : 400 }}>
+                <div key={i} style={{ fontSize: 13, marginBottom: 5, color: l.titulo === 'Resultado' || /^Por qué (se |no se compra|espera|bajo vigilancia)/.test(l.titulo) ? colorDecision(d.corrida.decision) : (l.titulo === 'Revisión semestral' && l.texto.startsWith('toca REVISAR')) || l.titulo === 'Marca de vigilancia' ? C.danger : '#ddd', fontWeight: l.titulo === 'Resultado' || l.titulo === 'Marca de vigilancia' || (l.titulo === 'Revisión semestral' && l.texto.startsWith('toca REVISAR')) ? 700 : 400 }}>
                   <b>{l.titulo}:</b> {l.texto}
                 </div>
               ))}

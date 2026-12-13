@@ -12,7 +12,7 @@ const distanciaANivel = (precio: string | null, nivel: string | null): string | 
 export function resumenDeDetalle(d: CorridaDetalle) {
   const fund = d.agentes.find(a => a.agente === 'fundamental');
   return resumenSimple({
-    decision: d.corrida.decision, tipo_evaluacion: d.corrida.tipo_evaluacion,
+    decision: d.corrida.decision, tipo_evaluacion: d.corrida.tipo_evaluacion, portafolio: d.corrida.portafolio_codigo, entrada: d.entrada_pcp ? { confirmada: d.entrada_pcp.confirmada, minimas: d.entrada_pcp.senales_minimas, cumplidas: d.entrada_pcp.cumplidas.length } : null,
     fundamental: fund ? { veredicto: fund.veredicto, puntaje: fund.puntaje } : null,
     salud_resumen: d.salud_financiera?.resumen ?? null,
     dividendo: d.dividendo_pmp ? { estado: d.dividendo_pmp.estado, actual: d.dividendo_pmp.rendimiento_actual, promedio: d.dividendo_pmp.rendimiento_promedio } : null,
@@ -24,7 +24,7 @@ export function resumenDeDetalle(d: CorridaDetalle) {
     proyeccion_motivo: d.valuacion && d.valuacion.ganancia_anualizada_pct === null ? motivoProyeccion(d.valuacion) : null,
             proyeccion_aviso: avisoProyeccion(d.valuacion),
     salida_pcp: d.salida_pcp ? { motivo: d.salida_pcp.motivo, nivel: d.salida_pcp.nivel_alcanzado, exigida: d.salida_pcp.exigida ? { decision: d.salida_pcp.exigida.decision, porcentaje: d.salida_pcp.exigida.porcentaje } : null, senal_salida: d.salida_pcp.senal_salida, nivel_ignorado: d.salida_pcp.senal_nivel_ignorada, nivel_recompra: d.salida_pcp.senal_nivel_recompra, senales: d.salida_pcp.senales_salida, costo: d.salida_pcp.costo_promedio, precio: d.salida_pcp.precio_actual } : null,
-    calidad: d.calidad_empresa ? { p3: d.calidad_empresa.fcf_consistente, p4: d.calidad_empresa.autofinanciado } : null,
+    calidad: d.calidad_empresa ? { p3: d.calidad_empresa.fcf_consistente, p4: d.calidad_empresa.autofinanciado, tamano: d.calidad_empresa.tamano_regla, historial: d.calidad_empresa.historial_regla } : null,
     faltantes: [...d.datos_faltantes, ...d.datos_vencidos.map(x => `vencido: ${x}`)],
     motivos: d.motivos.map(m => `${m.codigo}: ${m.detalle}`),
   });

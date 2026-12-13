@@ -512,11 +512,17 @@ export default function WatchlistIAPage() {
     else { setSortField(field); setSortDir('desc') }
   }
 
+  const tickersLista = useMemo(() => list.map(i => i.ticker), [list])
+  const { iconos, recargar: recargarIconos } = useIconosCorridas(tickersLista, 'watchlist')
+  // v173: filtro por icono de la última corrida (verde / amarillo / rojo / ? / sin corrida).
+  const [filtroIcono, setFiltroIcono] = useState<'' | 'check_verde' | 'check_amarillo' | 'tacha' | 'interrogacion' | 'sin'>('')
+
   const displayList = useMemo(() => {
     let filtered = enrichedList
+    if (filtroIcono) filtered = filtered.filter(i => (iconos[i.ticker.toUpperCase()]?.icono ?? 'sin') === filtroIcono)
     if (filterText) {
       const q = filterText.toLowerCase()
-      filtered = enrichedList.filter(i =>
+      filtered = filtered.filter(i =>
         i.ticker.toLowerCase().includes(q) ||
         (i.price_name || '').toLowerCase().includes(q) ||
         (i.notes || '').toLowerCase().includes(q) ||
@@ -535,7 +541,7 @@ export default function WatchlistIAPage() {
       if (av > bv) return 1 * dir
       return 0
     })
-  }, [enrichedList, filterText, sortField, sortDir])
+  }, [enrichedList, filterText, filtroIcono, iconos, sortField, sortDir])
 
   const SortIcon = ({ field }: { field: SortField }) => {
     if (sortField !== field) return <FaSort style={{ opacity: 0.3, marginLeft: 3 }} />
@@ -545,8 +551,6 @@ export default function WatchlistIAPage() {
   }
 
   // Icono de la última corrida junto al ticker (se repinta al terminar una corrida desde la fila)
-  const tickersLista = useMemo(() => list.map(i => i.ticker), [list])
-  const { iconos, recargar: recargarIconos } = useIconosCorridas(tickersLista, 'watchlist')
 
   const enWatchlist  = useMemo(() => new Set(list.map(i => i.ticker.toUpperCase())), [list])
   const staleTickers = enrichedList.filter(i => i.stale).length
@@ -659,7 +663,7 @@ export default function WatchlistIAPage() {
               style={{ fontWeight: 900, color: item.inZone ? '#22c55e' : '#00bfff', fontSize: 18, textDecoration: 'none' }}>
               {item.ticker}
             </a>
-            <IconosTicker ticker={item.ticker} corrida={iconos[item.ticker.toUpperCase()]} />
+            <IconosTicker ticker={item.ticker} corrida={iconos[item.ticker.toUpperCase()]} conDetalle />
             {item.price_change !== null && item.price_change !== undefined && (
               <span style={{
                 color: item.price_change >= 0 ? '#22c55e' : '#f43f5e', fontWeight: 600, fontSize: 12,
@@ -834,7 +838,16 @@ export default function WatchlistIAPage() {
             <FaSearch style={{ color: '#666', fontSize: 12 }} />
             <input style={isMobile ? { ...mobileInp, flex: 1 } : { ...inpStyle, width: 220, fontSize: '0.8rem' }} placeholder="Filtrar ticker, nombre, nota o competidor..."
               value={filterText} onChange={e => setFilterText(e.target.value)} />
-            {filterText && <span style={{ fontSize: 10, color: '#666' }}>{displayList.length} resultado(s)</span>}
+            <select value={filtroIcono} onChange={e => setFiltroIcono(e.target.value as typeof filtroIcono)} aria-label="Filtrar por última corrida de la Oficina"
+              style={{ background: '#0a0a0a', color: '#ccc', border: '1px solid #222', borderRadius: 6, padding: isMobile ? '8px 6px' : '5px 6px', fontSize: isMobile ? '0.8rem' : '0.75rem' }}>
+              <option value="">Todas las corridas</option>
+              <option value="check_verde">✔ Comprar</option>
+              <option value="check_amarillo">✔ Esperar / vigilar</option>
+              <option value="tacha">✗ No comprar / bloqueado</option>
+              <option value="interrogacion">? No evaluable</option>
+              <option value="sin">Sin corrida</option>
+            </select>
+            {(filterText || filtroIcono) && <span style={{ fontSize: 10, color: '#666' }}>{displayList.length} resultado(s)</span>}
           </div>
           {!isMobile && (
             <div style={{ fontSize: 9, color: '#555', display: 'flex', gap: 16 }}>
@@ -962,7 +975,7 @@ export default function WatchlistIAPage() {
                       >
                         {item.ticker}
                       </a>
-                      <IconosTicker ticker={item.ticker} corrida={iconos[item.ticker.toUpperCase()]} />
+                      <IconosTicker ticker={item.ticker} corrida={iconos[item.ticker.toUpperCase()]} conDetalle />
                     </td>
 
                     {/* Var. día en % */}

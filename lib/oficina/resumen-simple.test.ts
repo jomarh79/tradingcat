@@ -158,3 +158,20 @@ describe('v172: señal de recompra con marca de vigilancia', () => {
     expect(r.lineas.find(x => x.titulo === 'Precio y señal técnica')?.texto).toContain('no se recompra');
   });
 });
+
+describe('v173: «Por qué» en decisiones de entrada', () => {
+  const linea = (e: Record<string, unknown>, t: string) => resumenSimple({ tipo_evaluacion: 'nueva_posicion', ...(e as Record<string, unknown>) } as never).lineas.find(x => x.titulo === t)?.texto;
+  it('NO_COMPRAR dice las razones que bloquean', () => {
+    const t = linea({ decision: 'NO_COMPRAR', portafolio: 'PMP', per: { actual: 20.8, promedio: 15.3, relacion: 'por_encima' }, ganancia_anualizada_pct: -3.6 }, 'Por qué no se compra');
+    expect(t).toContain('cara frente a su promedio');
+    expect(t).toContain('También:');
+  });
+  it('ESPERAR en PCP dice cuántas señales hay; COMPRAR dice que se cumplen las reglas', () => {
+    expect(linea({ decision: 'ESPERAR', portafolio: 'PCP', entrada: { confirmada: false, minimas: 2, cumplidas: 1 } }, 'Por qué espera')).toContain('hay 1 y se piden 2');
+    expect(linea({ decision: 'COMPRAR', portafolio: 'PCP', entrada: { confirmada: true, minimas: 2, cumplidas: 3 } }, 'Por qué se compra')).toContain('3 señal(es)');
+  });
+  it('no agrega nada en una posición abierta', () => {
+    const r = resumenSimple({ decision: 'ESPERAR', tipo_evaluacion: 'recompra', portafolio: 'PCP', entrada: { confirmada: false, minimas: 2, cumplidas: 1 } });
+    expect(r.lineas.find(x => x.titulo === 'Por qué espera')).toBeUndefined();
+  });
+});

@@ -1,9 +1,14 @@
 // v137: resumen "en palabras simples" de una corrida. Solo redacta lo que el código ya calculó (no decide nada, no usa IA).
 // Cada línea aparece únicamente si existe el dato; nunca se inventa.
+import { razonesEntrada } from './razones-entrada';
 
 export interface EntradaResumenSimple {
   decision: string | null;
   tipo_evaluacion: string | null;
+  /** v173: 'PCP' | 'PMP'; decide qué reglas bloquean la entrada (la salud, el dividendo y la valuación solo en PMP). */
+  portafolio?: string | null;
+  /** v173: señales técnicas de entrada (solo PCP las guarda). */
+  entrada?: { confirmada: boolean; minimas: number | null; cumplidas: number } | null;
   fundamental?: { veredicto: string | null; puntaje: number | null } | null;
   salud_resumen?: string | null;
   dividendo?: { estado: string | null; actual: number | null; promedio: number | null } | null;
@@ -22,7 +27,7 @@ export interface EntradaResumenSimple {
   /** Revisión semestral PMP-11 calculada en la corrida (PMP con posición). */
   revision?: { resultado: string; anualizado_pct: number | null; minimo_pct: number; deterioros: number; sin_datos: number; motivos: string[] } | null;
   /** Preguntas 3 y 4 del filtro de calidad (datos duros que planean la salida total en una venta). */
-  calidad?: { p3?: { estado: string | null; texto: string | null } | null; p4?: { estado: string | null; texto: string | null } | null } | null;
+  calidad?: { p3?: { estado: string | null; texto: string | null } | null; p4?: { estado: string | null; texto: string | null } | null; tamano?: { estado: string | null } | null; historial?: { estado: string | null } | null } | null;
   faltantes?: string[];
   motivos?: string[];
 }
@@ -188,6 +193,20 @@ export function resumenSimple(e: EntradaResumenSimple): { lineas: LineaResumen[]
     // v168: en TODA decisión de posición (vender, mantener, recomprar, bajo vigilancia) se dice por qué, en palabras simples
     const pq = porQue(e, p?.relacion ?? null, g ?? null, minimo);
     if (pq) L.push(pq);
+    else if (e.tipo_evaluacion !== 'posicion_abierta' && e.tipo_evaluacion !== 'recompra') {
+      // v173: también en las decisiones de entrada (Watchlist): comprar, esperar y no comprar dicen por qué.
+      const rz = razonesEntrada({ decision: e.decision, portafolio: e.portafolio ?? null, tamano: e.calidad?.tamano ?? null, historial: e.calidad?.historial ?? null, p3: e.calidad?.p3 ?? null, salud_resumen: e.salud_resumen ?? null, dividendo_estado: e.dividendo?.estado ?? null, per_relacion: p?.relacion ?? null, ganancia_pct: g ?? null, minimo, entrada: e.entrada ?? null });
+      const unir = (xs: string[]) => xs.map(x => x.replace(/[.\s]+$/, '')).join('. También: ') + '.';
+      if (e.decision === 'NO_COMPRAR' || e.decision === 'BLOQUEADO') {
+        const b = rz.filter(x => x.bloquea).map(x => x.largo);
+        L.push({ titulo: 'Por qué no se compra', texto: b.length > 0 ? unir(b) : 'una regla obligatoria lo impide (mira el detalle técnico para ver cuál).' });
+      } else if (e.decision === 'ESPERAR') {
+        if (rz.length > 0) L.push({ titulo: 'Por qué espera', texto: unir(rz.map(x => x.largo)) });
+      } else if (e.decision === 'COMPRAR') {
+        const en = e.entrada;
+        L.push({ titulo: 'Por qué se compra', texto: `se cumplen las reglas obligatorias${en ? ` y hay ${en.cumplidas} señal(es) técnica(s) de entrada (se piden ${en.minimas ?? '—'})` : ''}. Tú autorizas la operación.` });
+      }
+    }
     if (e.decision === 'NO_EVALUABLE') {
       const por = [...(e.faltantes ?? []).slice(0, 3), ...(e.motivos ?? []).slice(0, 2)];
       L.push({ titulo: 'Por qué no se pudo evaluar', texto: por.length > 0 ? por.join(' · ') : 'la corrida no guardó el motivo; vuelve a correr el ▶ y, si se repite, revisa el detalle técnico.' });
