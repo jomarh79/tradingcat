@@ -403,9 +403,11 @@ function RatioMiniChart({ title, color, data, vacio }: { title: string; color: s
 }
 
 // Tabla de distancia del precio a cada media móvil
+
+const isMobile = useIsMobile()
 function MaTable({ title, rows }: { title: string; rows: { key: string; label: string; dist: number | null }[] }) {
   return (
-    <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: '10px 14px', width: 160 }}>
+    <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: '10px 14px', ...(isMobile ? { flex: '1 1 140px', minWidth: 0 } : { width: 160 }) }}>
       <div style={{ fontSize: 9, color: '#666', fontWeight: 700, letterSpacing: 0.5, marginBottom: 8, textTransform: 'uppercase' }}>
         {title}
       </div>
@@ -632,7 +634,7 @@ const projection = useMemo(() => {
       layout: { background: { type: ColorType.Solid, color: '#080808' }, textColor: '#999' },
       grid: { vertLines: { color: '#141414' }, horzLines: { color: '#141414' } },
       width: el.clientWidth,
-      height: CHART_HEIGHT,
+      height: el.clientHeight || CHART_HEIGHT,
       rightPriceScale: { borderColor: '#222' },
       timeScale: { borderColor: '#222', timeVisible: interval === '45min', rightOffset: 6 },
       ...(isMobile ? { handleScroll: { vertTouchDrag: false } } : {}), // en celular el dedo vertical desplaza la página, no la gráfica
@@ -793,13 +795,23 @@ const projection = useMemo(() => {
     const avgCost = qty > 0 ? invested / qty : Number(selectedTrade.entry_price || 0)
 
     if (avgCost > 0) addLine(avgCost, C.warning, 'Posicion')
-    if (selectedTrade.stop_loss) addLine(Number(selectedTrade.stop_loss), C.danger, 'SL')
+
         // Precio de referencia: cotización en vivo; si no hay, el último precio guardado del trade o el último cierre
     const curPrice =
       liveQuote?.price ??
       (Number(selectedTrade.last_price) ||
         (chartData?.candles?.length ? chartData.candles[chartData.candles.length - 1].close : 0))
 
+    // Stop loss: % que falta para llegar a él desde el precio actual (negativo = todavía no cae hasta ahí; positivo = ya lo cruzó)
+    if (selectedTrade.stop_loss) {
+      const sl = Number(selectedTrade.stop_loss)
+      if (selectedTrade.stop_hit) {
+        addLine(sl, '#6b7280', 'SL activado', 1) // ya marcado en Abiertos: gris tenue, punteada, sin porcentaje
+      } else {
+        const pctSl = curPrice > 0 ? ((sl - curPrice) / curPrice) * 100 : null
+        addLine(sl, C.danger, pctSl == null ? 'SL' : `SL ${pctSl >= 0 ? '+' : '-'}${Math.abs(pctSl).toFixed(1)}%`)
+      }
+    }
     ;[
       { n: 1, tp: selectedTrade.take_profit_1, hit: selectedTrade.tp1_hit },
       { n: 2, tp: selectedTrade.take_profit_2, hit: selectedTrade.tp2_hit },
@@ -807,7 +819,7 @@ const projection = useMemo(() => {
     ].forEach(({ n, tp, hit }) => {
       if (!tp) return
       const price = Number(tp)
-      if (hit) { addLine(price, '#6b7280', `TP${n} vendido`, 1); return } // ya cumplido: gris tenue, punteada, sin porcentaje
+      if (hit) { addLine(price, '#6b7280', `TP${n} `, 1); return } // ya cumplido: gris tenue, punteada, sin porcentaje
       const pct = curPrice > 0 ? ((curPrice - price) / price) * 100 : null // negativo = falta; positivo = ya lo superó
       addLine(price, '#f97316', pct == null ? `TP${n}` : `TP${n} ${pct >= 0 ? '+' : '-'}${Math.abs(pct).toFixed(1)}%`)
     })
@@ -1103,7 +1115,7 @@ useEffect(() => {
 
   return (
     <AppShell>
-      <div style={{ maxWidth: 1400, margin: '20px auto', padding: '0 28px', color: 'white' }}>
+      <div style={{ maxWidth: 1400, margin: isMobile ? '8px auto' : '20px auto', padding: isMobile ? '0 6px' : '0 28px', color: 'white' }}>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 18, flexWrap: 'wrap' }}>
           <BarChart2 size={20} color={C.accent} />
@@ -1111,13 +1123,13 @@ useEffect(() => {
             {ticker || 'Selecciona un ticker'}
           </h1>
           {fundamentals?.companyName && (
-            <span style={{ fontSize: 18, color: '#888', fontWeight: 500 }}>
+            <span style={{ fontSize: isMobile ? 13 : 18, color: '#888', fontWeight: 500 }}>
               {fundamentals.companyName}
             </span>
           )}
           {liveQuote?.change != null && (
             <span style={{
-              fontSize: 18, fontWeight: 700, padding: '3px 8px', borderRadius: 5,
+              fontSize: isMobile ? 14 : 18, fontWeight: 700, padding: '3px 8px', borderRadius: 5,
               color: liveQuote.change >= 0 ? C.success : C.danger,
               background: liveQuote.change >= 0 ? 'rgba(34,197,94,0.1)' : 'rgba(244,63,94,0.1)',
             }}>
@@ -1138,10 +1150,10 @@ useEffect(() => {
           )}
         </div>
 
-        <div style={{ display: 'flex', gap: 14, marginBottom: 16, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+        <div style={{ display: 'flex', gap: isMobile ? 10 : 14, marginBottom: 16, flexWrap: 'wrap', alignItems: 'flex-start' }}>
 
           {dailyStats && (
-            <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: '10px 14px', maxWidth: 320 }}>
+            <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: '10px 14px', maxWidth: isMobile ? 'none' : 320, width: isMobile ? '100%' : undefined, boxSizing: 'border-box' }}>
               <div style={{ fontSize: 9, color: '#666', fontWeight: 700, letterSpacing: 0.5, marginBottom: 8, textTransform: 'uppercase' }}>
                 Máximos / mínimos históricos
               </div>
@@ -1203,7 +1215,7 @@ useEffect(() => {
         )}
 
         {ticker && !error && (
-          <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: 12, position: 'relative' }}>
+          <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: isMobile ? 4 : 12, position: 'relative' }}>
             {loading && chartData && (
               <div style={{ position: 'absolute', top: 10, right: 16, fontSize: 10, color: C.accent, zIndex: 1 }}>
                 Actualizando...
@@ -1236,7 +1248,7 @@ useEffect(() => {
 
         {/* ── Historial de dividendos ── */}
         {ticker && (
-          <div style={{ marginTop: 24, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(400px, 1fr))', gap: 12 }}>
+          <div style={{ marginTop: 24, display: 'grid', gridTemplateColumns: isMobile ? 'minmax(0, 1fr)' : 'repeat(auto-fit, minmax(400px, 1fr))', gap: 12 }}>
             <DividendsChart ticker={ticker} years={10} />
             <DividendYieldChart
               ticker={ticker}
@@ -1253,7 +1265,7 @@ useEffect(() => {
              Ratios de valuación — (Azul = valor actual · amarillo = prom 5A · blancas = máx y mín)
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
               <RatioMiniChart title="Price / Earnings" color="#facc15" data={dailyRatioSeries.pe} vacio={razonSinRatio('pe', fundamentals.ownHistory, fundamentals.webull)} />
               <RatioMiniChart title="Price / Sales" color="#22d3ee" data={dailyRatioSeries.ps} vacio={razonSinRatio('ps', fundamentals.ownHistory, fundamentals.webull)} />
               <RatioMiniChart title="Price / Cash Flow" color="#a78bfa" data={dailyRatioSeries.pcf} vacio={razonSinRatio('pcf', fundamentals.ownHistory, fundamentals.webull)} />
