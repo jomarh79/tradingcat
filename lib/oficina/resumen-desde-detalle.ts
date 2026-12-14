@@ -18,7 +18,7 @@ export function resumenDeDetalle(d: CorridaDetalle) {
     dividendo: d.dividendo_pmp ? { estado: d.dividendo_pmp.estado, actual: d.dividendo_pmp.rendimiento_actual, promedio: d.dividendo_pmp.rendimiento_promedio } : null,
     recompra: d.recompra ? { disparada: d.recompra.disparada, senales: d.recompra.senales_cumplidas, condicion: d.recompra.condicion ?? null } : null,
     per: d.valuacion?.per ? { actual: d.valuacion.per.per_actual, promedio: d.valuacion.per.per_promedio, relacion: d.valuacion.per.relacion } : null,
-    ganancia_anualizada_pct: d.valuacion?.ganancia_anualizada_pct ?? null,
+    ganancia_anualizada_pct: d.valuacion?.ganancia_anualizada_pct ?? null, dividendo_anual_pct: d.dividendo_anual?.pct ?? null,
     salida: d.salida_pmp ? { hechas: d.salida_pmp.hechas, total: d.salida_pmp.total_salidas, siguiente: d.salida_pmp.siguiente, nivel: d.salida_pmp.nivel_siguiente, distancia: distanciaANivel(d.salida_pmp.precio_actual, d.salida_pmp.nivel_siguiente), exigida: d.salida_pmp.exigida ? `${d.salida_pmp.exigida.decision}${d.salida_pmp.exigida.porcentaje !== null ? ` ${d.salida_pmp.exigida.porcentaje}%` : ''}` : null, exigida_detalle: d.salida_pmp.exigida?.detalle ?? null } : null,
     revision: d.revision_pmp11 ? { resultado: d.revision_pmp11.resultado, anualizado_pct: d.revision_pmp11.anualizado_pct, minimo_pct: d.revision_pmp11.minimo_pct, deterioros: d.revision_pmp11.deterioros, sin_datos: d.revision_pmp11.sin_datos, motivos: d.revision_pmp11.motivos } : null,
     proyeccion_motivo: d.valuacion && d.valuacion.ganancia_anualizada_pct === null ? motivoProyeccion(d.valuacion) : null,

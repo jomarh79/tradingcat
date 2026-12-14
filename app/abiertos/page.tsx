@@ -664,7 +664,7 @@ const renderPrice = (trade: any, style: React.CSSProperties) =>
                           style={{ color: '#00bfff', textDecoration: 'none', fontWeight: 900, fontSize: 17 }}>
                           {trade.ticker}
                         </a>
-                        <IconosTicker ticker={trade.ticker} trade={trade} portafolio={portfolios.find((p: any) => p.id === trade.portfolio_id)?.name} corrida={iconos[String(trade.ticker).toUpperCase()]} />
+                        <IconosTicker ticker={trade.ticker} trade={trade} portafolio={portfolios.find((p: any) => p.id === trade.portfolio_id)?.name} corrida={iconos[String(trade.ticker).toUpperCase()]} conRendimiento />
                         <div style={{ fontSize: 10, color: colorFecha(trade), marginTop: 1 }}>
                           {trade.open_date
                             ? parseDate(trade.open_date).toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: '2-digit' })
@@ -790,7 +790,7 @@ const renderPrice = (trade: any, style: React.CSSProperties) =>
                           onMouseLeave={e => { e.currentTarget.style.textDecoration = 'none' }}>
                           {trade.ticker}
                         </a>
-                        <IconosTicker ticker={trade.ticker} trade={trade} portafolio={portfolios.find((p: any) => p.id === trade.portfolio_id)?.name} corrida={iconos[String(trade.ticker).toUpperCase()]} />
+                        <IconosTicker ticker={trade.ticker} trade={trade} portafolio={portfolios.find((p: any) => p.id === trade.portfolio_id)?.name} corrida={iconos[String(trade.ticker).toUpperCase()]} conRendimiento />
                       </td>
 
                       {/* Var día */}

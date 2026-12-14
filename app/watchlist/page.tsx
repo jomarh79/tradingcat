@@ -663,7 +663,7 @@ export default function WatchlistIAPage() {
               style={{ fontWeight: 900, color: item.inZone ? '#22c55e' : '#00bfff', fontSize: 18, textDecoration: 'none' }}>
               {item.ticker}
             </a>
-            <IconosTicker ticker={item.ticker} corrida={iconos[item.ticker.toUpperCase()]} conDetalle />
+            <IconosTicker ticker={item.ticker} corrida={iconos[item.ticker.toUpperCase()]} conDetalle conRendimiento />
             {item.price_change !== null && item.price_change !== undefined && (
               <span style={{
                 color: item.price_change >= 0 ? '#22c55e' : '#f43f5e', fontWeight: 600, fontSize: 12,
@@ -975,7 +975,7 @@ export default function WatchlistIAPage() {
                       >
                         {item.ticker}
                       </a>
-                      <IconosTicker ticker={item.ticker} corrida={iconos[item.ticker.toUpperCase()]} conDetalle />
+                      <IconosTicker ticker={item.ticker} corrida={iconos[item.ticker.toUpperCase()]} conDetalle conRendimiento />
                     </td>
 
                     {/* Var. día en % */}

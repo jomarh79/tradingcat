@@ -75,6 +75,7 @@ interface Detalle {
   salud_financiera?: { resumen: string | null; texto: string | null; financiera?: boolean; industria?: string | null; ganancias: { estado: string | null; ttm: number | null; anual: number | null; fy: string | null }; flujo_caja: { estado: string | null; ttm: number | null; anual: number | null; fy: string | null }; avisos: string[] } | null
   dividendo_pmp?: { estado: string | null; texto: string | null; rendimiento_actual: number | null; rendimiento_promedio: number | null; puntos: number | null; anios_cubiertos: number | null; ultimo_dividendo: { fecha: string | null; monto: number | null } | null } | null
   revision_pmp11?: { resultado: string; motivos: string[]; anios: number | null; anualizado_pct: number | null; minimo_pct: number; deterioros: number; sin_datos: number; criterios: { codigo: string; estado: string; detalle: string }[]; avisos: string[] } | null
+  dividendo_anual?: { estado: string; pct: number | null; suma_12m: number | null; pagos_12m: number; precio: number | null } | null
   valuacion?: { anios: number | null; pe_objetivo: number | null; origen_pe: string | null; eps: number | null; origen_eps: string | null; precio_objetivo: number | null; cierre: number | null; ganancia_total_pct: number | null; ganancia_anualizada_pct: number | null; fecha: string | null; motivo: string | null; avisos: string[]; per: { per_actual: number | null; per_promedio: number | null; puntos: number | null; relacion: string | null; motivo: string | null } | null } | null
   ficha_propuesta?: { propuesta: { apartado: string; texto: string; fuente: string }[]; no_propuestos: string[] } | null
 }
@@ -300,7 +301,7 @@ export default function OficinaPage() {
             dividendo: d.dividendo_pmp ? { estado: d.dividendo_pmp.estado, actual: d.dividendo_pmp.rendimiento_actual, promedio: d.dividendo_pmp.rendimiento_promedio } : null,
             recompra: d.recompra ? { disparada: d.recompra.disparada, senales: d.recompra.senales_cumplidas, condicion: d.recompra.condicion ?? null } : null,
             per: d.valuacion?.per ? { actual: d.valuacion.per.per_actual, promedio: d.valuacion.per.per_promedio, relacion: d.valuacion.per.relacion } : null,
-            ganancia_anualizada_pct: d.valuacion?.ganancia_anualizada_pct ?? null,
+            ganancia_anualizada_pct: d.valuacion?.ganancia_anualizada_pct ?? null, dividendo_anual_pct: d.dividendo_anual?.pct ?? null,
             salida: d.salida_pmp ? { hechas: d.salida_pmp.hechas, total: d.salida_pmp.total_salidas, siguiente: d.salida_pmp.siguiente, nivel: d.salida_pmp.nivel_siguiente, distancia: distanciaANivel(d.salida_pmp.precio_actual, d.salida_pmp.nivel_siguiente), exigida: d.salida_pmp.exigida ? `${d.salida_pmp.exigida.decision}${d.salida_pmp.exigida.porcentaje !== null ? ` ${d.salida_pmp.exigida.porcentaje}%` : ''}` : null, exigida_detalle: d.salida_pmp.exigida?.detalle ?? null } : null,
             revision: d.revision_pmp11 ? { resultado: d.revision_pmp11.resultado, anualizado_pct: d.revision_pmp11.anualizado_pct, minimo_pct: d.revision_pmp11.minimo_pct, deterioros: d.revision_pmp11.deterioros, sin_datos: d.revision_pmp11.sin_datos, motivos: d.revision_pmp11.motivos } : null,
             proyeccion_motivo: d.valuacion && d.valuacion.ganancia_anualizada_pct === null ? motivoProyeccion(d.valuacion) : null,
@@ -547,6 +548,9 @@ export default function OficinaPage() {
                   <div>P/E objetivo <b>{d.valuacion.pe_objetivo?.toFixed(1)}x</b> ({d.valuacion.origen_pe}) × EPS a {d.valuacion.anios} años <b>{d.valuacion.eps?.toFixed(2)}</b> ({d.valuacion.origen_eps})</div>
                   <div>Precio objetivo <b>{d.valuacion.precio_objetivo.toFixed(2)}</b> · cierre usado <b>{d.valuacion.cierre?.toFixed(2) ?? '—'}</b> ({d.valuacion.fecha ?? '—'})</div>
                   <div>Ganancia total <b>{d.valuacion.ganancia_total_pct?.toFixed(1) ?? '—'}%</b> · anualizada a {d.valuacion.anios} años <b style={{ color: (d.valuacion.ganancia_anualizada_pct ?? 0) >= 10 ? C.success : C.warning }}>{d.valuacion.ganancia_anualizada_pct?.toFixed(2) ?? '—'}%</b> (mínimo 10%)</div>
+                  {(d.corrida.portafolio_codigo === 'PMP' || d.corrida.portafolio_codigo === 'PLP') && d.dividendo_anual?.pct != null && d.valuacion.ganancia_anualizada_pct != null && (
+                    <div>Con dividendos (últimos 12 meses: <b>{d.dividendo_anual.pct.toFixed(2)}%</b> del precio): <b>{(d.valuacion.ganancia_anualizada_pct + d.dividendo_anual.pct).toFixed(2)}%</b> al año <span style={{ color: '#777' }}>({d.corrida.portafolio_codigo === 'PMP' ? 'el mínimo se mide solo con el precio' : 'solo informativo'})</span></div>
+                  )}
                   {avisoProyeccion(d.valuacion) && <div style={{ color: C.warning }}>⚠ {avisoProyeccion(d.valuacion)}</div>}
                 </div>
               )}

@@ -32,6 +32,8 @@ import { obtenerVelas } from './datos-velas';
 import { reunirDatosFicha } from './datos-ficha';
 import { esIndustriaFinanciera, evaluarSaludFinanciera } from '../conexion/salud-financiera';
 import { evaluarDividendoPmp } from '../conexion/dividendo-pmp';
+import { calcularDividendoAnual } from '../conexion/dividendo-anual';
+import { obtenerDividendos } from './datos-dividendos';
 import type { DepsDatosReales } from './datos-reales';
 import { guardarAnalisisIa } from './persistencia-ia';
 import type { TrazabilidadIa } from './persistencia-ia';
@@ -276,6 +278,17 @@ export async function ejecutarAnalisisGuardado(cliente: ClienteGuardado, deps: D
       valuacion_informativa = await calcularValuacionCorrida(datosDeps, ticker, ultimaInfo === undefined ? null : ultimaInfo.close, hoyInfo);
     } catch { valuacion_informativa = undefined; }
   }
+  // v174: rendimiento por dividendo de los últimos 12 meses (PMP y PLP) para mostrar el rendimiento total junto al de precio. Solo informativo; si falla, no se inventa.
+  let dividendo_anual: ReturnType<typeof calcularDividendoAnual> | undefined;
+  if (portafolio === 'PMP' || portafolio === 'PLP') {
+    try {
+      const cerradasDiv = velas.ok ? velasDiariasCerradas(velas.velas.diarias, ahora) : [];
+      const precioDiv = cerradasDiv.length > 0 ? cerradasDiv[cerradasDiv.length - 1]!.close : null;
+      let divs = ficha_datos?.dividendos ?? null;
+      if (divs === null || divs === undefined) { const rd = await obtenerDividendos(datosDeps, ticker); divs = rd.ok ? rd.dividendos : null; }
+      dividendo_anual = calcularDividendoAnual({ dividendos: divs, precio: precioDiv, ahora: deps.ahora() });
+    } catch { dividendo_anual = undefined; }
+  }
   // v147: revisión PMP-11 (rendimiento anualizado vs 10% y pérdida de fundamentales) dentro de la corrida de PMP con posición. Informativa: no cambia la decisión; la venta la decide el usuario.
   let revision_pmp11: RevisionPmp11Corrida | undefined;
   if (portafolio === 'PMP' && posicion_existe) {
@@ -393,7 +406,7 @@ export async function ejecutarAnalisisGuardado(cliente: ClienteGuardado, deps: D
     snapshot_id, snapshot_generado_en: ahora, snapshot_fecha_datos: fechaEnZona(new Date(ahora), ZONA_OFICINA), expediente_id: exp.expediente_id, posicion_existe,
     reglas_versiones_ids: [], tesis_ref: null, parametros: par.filas as unknown as FilaParametro[], velas: velas.ok ? velas.velas : null,
     sobres: { [AGENTE_FUNDAMENTAL]: sobreFundamental, [AGENTE_TECNICO]: sobreTecnico }, sobre_auditor: null,
-    ...(ficha_datos !== undefined ? { ficha_datos } : {}), ...(salud_financiera !== undefined ? { salud_financiera } : {}), ...(calidad_empresa !== undefined ? { calidad_empresa } : {}), ...(preguntas_negocio !== undefined ? { preguntas_negocio } : {}), ...(dividendo_pmp !== undefined ? { dividendo_pmp } : {}), ...(valuacion !== undefined ? { valuacion_modelo: valuacion } : {}), ...(valuacion_informativa !== undefined ? { valuacion_informativa } : {}), ...(revision_pmp11 !== undefined ? { revision_pmp11 } : {}), ...(typeof rolExp === 'string' && rolExp !== '' ? { rol_expediente: rolExp } : {}), watchlist: watchlist.datos, ...(watchlist.avisos.length + avisos_pcp.length > 0 ? { avisos: [...watchlist.avisos, ...avisos_pcp] } : {}),
+    ...(ficha_datos !== undefined ? { ficha_datos } : {}), ...(salud_financiera !== undefined ? { salud_financiera } : {}), ...(calidad_empresa !== undefined ? { calidad_empresa } : {}), ...(preguntas_negocio !== undefined ? { preguntas_negocio } : {}), ...(dividendo_pmp !== undefined ? { dividendo_pmp } : {}), ...(dividendo_anual !== undefined ? { dividendo_anual } : {}), ...(valuacion !== undefined ? { valuacion_modelo: valuacion } : {}), ...(valuacion_informativa !== undefined ? { valuacion_informativa } : {}), ...(revision_pmp11 !== undefined ? { revision_pmp11 } : {}), ...(typeof rolExp === 'string' && rolExp !== '' ? { rol_expediente: rolExp } : {}), watchlist: watchlist.datos, ...(watchlist.avisos.length + avisos_pcp.length > 0 ? { avisos: [...watchlist.avisos, ...avisos_pcp] } : {}),
     ...(salida_pcp !== undefined ? { salida_pcp } : {}),
     ...(salida_pmp !== undefined ? { salida_pmp: { monto_invertido: salida_pmp.monto_invertido, niveles: salida_pmp.niveles, senales_previas: salida_pmp.senales_previas, stop: salida_pmp.stop } } : {}),
     ...(recompra_plp !== undefined ? { recompra_plp } : {}),

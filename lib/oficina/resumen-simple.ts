@@ -15,6 +15,8 @@ export interface EntradaResumenSimple {
   recompra?: { disparada: boolean; senales: string[]; condicion?: { permitida: boolean | null; en_perdida: boolean | null; vigilancia_tp?: boolean } | null } | null;
   per?: { actual: number | null; promedio: number | null; relacion: string | null } | null;
   ganancia_anualizada_pct?: number | null;
+  /** v174: rendimiento por dividendo de los últimos 12 meses (PMP y PLP); solo informativo. */
+  dividendo_anual_pct?: number | null;
   minimo_anualizado_pct?: number;
   /** Si hay modelo de valuación pero no se pudo calcular la ganancia anualizada: el motivo que dio el código. */
   proyeccion_motivo?: string | null;
@@ -153,6 +155,12 @@ export function resumenSimple(e: EntradaResumenSimple): { lineas: LineaResumen[]
   const g = e.ganancia_anualizada_pct;
   if (g != null) {
     L.push({ titulo: 'Proyección', texto: `con las cuentas de la Oficina, en 3 años ${g < 0 ? `perderías un ${n1(Math.abs(g))}% al año` : `ganarías un ${n1(g)}% al año`}, y tu mínimo para comprar es ganar ${minimo}%${g >= minimo ? ': sí lo cumple.' : '.'}${e.proyeccion_aviso ? ` (${e.proyeccion_aviso}.)` : ''}` });
+  }
+
+  // v174: con dividendos (PMP: los dos números; PLP: el total). El mínimo sigue midiéndose con el precio.
+  if (g != null && e.dividendo_anual_pct != null && (e.portafolio === 'PMP' || e.portafolio === 'PLP')) {
+    const tot = g + e.dividendo_anual_pct;
+    L.push({ titulo: 'Con dividendos', texto: `sumando lo que paga de dividendos en 12 meses (${n1(e.dividendo_anual_pct)}% del precio), el rendimiento sería de ${n1(tot)}% al año${e.portafolio === 'PMP' ? '. El mínimo de ' + minimo + '% se sigue midiendo solo con el precio' : '. Es solo informativo'}.` });
   }
 
   if (g == null && e.proyeccion_motivo) L.push({ titulo: 'Proyección', texto: `no se pudo calcular (${e.proyeccion_motivo}).` });

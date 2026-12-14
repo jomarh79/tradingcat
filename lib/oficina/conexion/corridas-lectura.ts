@@ -180,6 +180,8 @@ export interface CorridaDetalle {
   ficha_propuesta: FichaPropuestaDetalle | null;
   /** v0.63: valuación por código de la corrida (PMP, posición nueva); null si la corrida no la calculó. */
   valuacion: ValuacionDetalle | null;
+  /** v174: dividendo de los últimos 12 meses (PMP y PLP); null si la corrida no lo trae. */
+  dividendo_anual: DividendoAnualDetalle | null;
   /** v147: revisión semestral PMP-11 hecha en la corrida (PMP con posición); null si la corrida no la trae. */
   revision_pmp11: RevisionPmp11Detalle | null;
 }
@@ -365,6 +367,14 @@ export function dividendoPmpDe(ref: Record<string, unknown>): DividendoPmpDetall
   };
 }
 
+export interface DividendoAnualDetalle { estado: string; pct: number | null; suma_12m: number | null; pagos_12m: number; precio: number | null }
+/** v174: dividendo de los últimos 12 meses (PMP y PLP) guardado en referencias.dividendo_anual. Solo lectura. */
+export function dividendoAnualDe(ref: Record<string, unknown>): DividendoAnualDetalle | null {
+  const x = ref['dividendo_anual'];
+  if (!esObj(x)) return null;
+  return { estado: txt(x['estado']) ?? 'sin_datos', pct: num(x['pct']), suma_12m: num(x['suma_12m']), pagos_12m: num(x['pagos_12m']) ?? 0, precio: num(x['precio']) };
+}
+
 export interface ValuacionDetalle {
   anios: number | null; pe_objetivo: number | null; origen_pe: string | null; eps: number | null; origen_eps: string | null;
   precio_objetivo: number | null; cierre: number | null; ganancia_total_pct: number | null; ganancia_anualizada_pct: number | null;
@@ -464,6 +474,7 @@ export async function detalleCorrida(cliente: ClienteLectura, corrida_id: unknow
       dividendo_pmp: dividendoPmpDe(ref),
       ficha_propuesta: fichaPropuestaDe(ref),
       valuacion: valuacionDe(ref),
+      dividendo_anual: dividendoAnualDe(ref),
       revision_pmp11: revisionPmp11De(ref),
     },
   };

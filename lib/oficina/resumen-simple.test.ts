@@ -175,3 +175,13 @@ describe('v173: «Por qué» en decisiones de entrada', () => {
     expect(r.lineas.find(x => x.titulo === 'Por qué espera')).toBeUndefined();
   });
 });
+
+describe('v174: línea «Con dividendos»', () => {
+  const l = (p: string) => resumenSimple({ decision: 'MANTENER', tipo_evaluacion: 'posicion_abierta', portafolio: p, ganancia_anualizada_pct: 7, dividendo_anual_pct: 4 }).lineas.find(x => x.titulo === 'Con dividendos')?.texto;
+  it('PMP y PLP la muestran; PCP no', () => {
+    expect(l('PMP')).toContain('11% al año');
+    expect(l('PMP')).toContain('solo con el precio');
+    expect(l('PLP')).toContain('solo informativo');
+    expect(l('PCP')).toBeUndefined();
+  });
+});
