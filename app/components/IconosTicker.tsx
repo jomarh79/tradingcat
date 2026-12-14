@@ -20,7 +20,7 @@ const INFO: Record<IconoDecision, { titulo: string; color: string; Icono: any }>
 const caja: React.CSSProperties = { display: 'inline-flex', verticalAlign: 'middle', marginLeft: 4 }
 
 // Iconos junto al ticker: decisión de la última corrida (clic = resultado en palabras simples) + candado si TP1, TP2 y TP3 están llenos (PCP/PMP: ya no hay recompras).
-export default function IconosTicker({ ticker, trade, portafolio, corrida, conDetalle, conRendimiento }: {
+export default function IconosTicker({ ticker, trade, portafolio, corrida, conDetalle }: {
   ticker: string
   /** Sin `trade` (watchlist) no hay candado de los 3 TP. */
   trade?: { take_profit_1?: unknown; take_profit_2?: unknown; take_profit_3?: unknown }
@@ -28,8 +28,6 @@ export default function IconosTicker({ ticker, trade, portafolio, corrida, conDe
   corrida?: IconoCorrida | null
   /** v173 (Watchlist): muestra al lado del icono la etiqueta (qué falta o qué bloquea) y qué tan vieja es la corrida. */
   conDetalle?: boolean
-  /** v174: muestra el rendimiento anualizado de la última corrida (PCP: precio · PMP: precio y con dividendos · PLP: total con dividendos). */
-  conRendimiento?: boolean
 }) {
   const [abierto, setAbierto] = useState(false)
   const [det, setDet] = useState<CorridaDetalle | null>(null)
@@ -72,9 +70,6 @@ export default function IconosTicker({ ticker, trade, portafolio, corrida, conDe
           {corrida!.etiqueta && <span style={{ color: d.color }}>{corrida!.etiqueta}</span>}
           {edad && <span title={`Última corrida: ${fecha}`} style={{ color: COLOR_EDAD[edad.nivel], marginLeft: corrida!.etiqueta ? 4 : 0 }}>{edad.texto}</span>}
         </span>
-      )}
-      {conRendimiento && corrida?.rendimiento && (
-        <span title={corrida.rendimiento.titulo} style={{ marginLeft: 4, fontSize: 9, fontWeight: 500, whiteSpace: 'nowrap', verticalAlign: 'middle', color: corrida.rendimiento.verde ? '#22c55e' : '#999' }}>{corrida.rendimiento.texto}</span>
       )}
       {sinRecompras && (
         <span title="TP1, TP2 y TP3 llenos: ya no hay más recompras" aria-label="Sin recompras (3 TP llenos)" style={{ ...caja, color: '#f97316' }}><Ban size={11} strokeWidth={3} /></span>

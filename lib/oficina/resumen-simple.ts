@@ -153,12 +153,16 @@ export function resumenSimple(e: EntradaResumenSimple): { lineas: LineaResumen[]
   }
 
   const g = e.ganancia_anualizada_pct;
-  if (g != null) {
+  if (g != null && e.portafolio === 'PLP' && e.dividendo_anual_pct != null) {
+    // v175 (decisión de Jaime, 14-dic): en PLP un solo porcentaje: precio + dividendos de los últimos 12 meses. Solo informativo.
+    const tot = g + e.dividendo_anual_pct;
+    L.push({ titulo: 'Proyección', texto: `con las cuentas de la Oficina, en 3 años ${tot < 0 ? `perderías un ${n1(Math.abs(tot))}% al año` : `ganarías un ${n1(tot)}% al año`} sumando precio (${n1(g)}%) y dividendos (${n1(e.dividendo_anual_pct)}%). Es solo informativo.` });
+  } else if (g != null) {
     L.push({ titulo: 'Proyección', texto: `con las cuentas de la Oficina, en 3 años ${g < 0 ? `perderías un ${n1(Math.abs(g))}% al año` : `ganarías un ${n1(g)}% al año`}, y tu mínimo para comprar es ganar ${minimo}%${g >= minimo ? ': sí lo cumple.' : '.'}${e.proyeccion_aviso ? ` (${e.proyeccion_aviso}.)` : ''}` });
   }
 
   // v174: con dividendos (PMP: los dos números; PLP: el total). El mínimo sigue midiéndose con el precio.
-  if (g != null && e.dividendo_anual_pct != null && (e.portafolio === 'PMP' || e.portafolio === 'PLP')) {
+  if (g != null && e.dividendo_anual_pct != null && e.portafolio === 'PMP') {
     const tot = g + e.dividendo_anual_pct;
     L.push({ titulo: 'Con dividendos', texto: `sumando lo que paga de dividendos en 12 meses (${n1(e.dividendo_anual_pct)}% del precio), el rendimiento sería de ${n1(tot)}% al año${e.portafolio === 'PMP' ? '. El mínimo de ' + minimo + '% se sigue midiendo solo con el precio' : '. Es solo informativo'}.` });
   }

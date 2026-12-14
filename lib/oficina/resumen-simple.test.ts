@@ -178,10 +178,20 @@ describe('v173: «Por qué» en decisiones de entrada', () => {
 
 describe('v174: línea «Con dividendos»', () => {
   const l = (p: string) => resumenSimple({ decision: 'MANTENER', tipo_evaluacion: 'posicion_abierta', portafolio: p, ganancia_anualizada_pct: 7, dividendo_anual_pct: 4 }).lineas.find(x => x.titulo === 'Con dividendos')?.texto;
-  it('PMP y PLP la muestran; PCP no', () => {
+  it('PMP la muestra; PLP y PCP no', () => {
     expect(l('PMP')).toContain('11% al año');
     expect(l('PMP')).toContain('solo con el precio');
-    expect(l('PLP')).toContain('solo informativo');
+    expect(l('PLP')).toBeUndefined();   // v175: en PLP no hay línea aparte: la Proyección ya trae un solo porcentaje (precio + dividendos)
     expect(l('PCP')).toBeUndefined();
+  });
+});
+
+describe('v175: PLP un solo porcentaje', () => {
+  const t = (p: string) => resumenSimple({ decision: 'MANTENER', tipo_evaluacion: 'posicion_abierta', portafolio: p, ganancia_anualizada_pct: 7, dividendo_anual_pct: 4 }).lineas.find(x => x.titulo === 'Proyección')?.texto;
+  it('PLP suma precio y dividendos en la Proyección y no habla del mínimo; PMP y PCP siguen con el precio', () => {
+    expect(t('PLP')).toContain('ganarías un 11% al año');
+    expect(t('PLP')).not.toContain('mínimo');
+    expect(t('PMP')).toContain('ganarías un 7% al año');
+    expect(t('PCP')).toContain('ganarías un 7% al año');
   });
 });

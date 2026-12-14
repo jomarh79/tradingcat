@@ -46,20 +46,9 @@ describe('antigüedad de la corrida', () => {
   });
 });
 
-import { chipRendimiento } from './rendimiento-chip';
 import { calcularDividendoAnual } from './conexion/dividendo-anual';
 
 describe('v174: rendimiento con dividendos', () => {
-  it('PCP solo precio; PMP los dos; PLP un solo total', () => {
-    expect(chipRendimiento('PCP', 8.04, 3)?.texto).toBe('8%');
-    expect(chipRendimiento('PMP', 7, 4)?.texto).toBe('7% · 11% c/div');
-    expect(chipRendimiento('PMP', 7, 4)?.verde).toBe(false);      // el mínimo se mide solo con el precio
-    expect(chipRendimiento('PMP', 12, 4)?.verde).toBe(true);
-    expect(chipRendimiento('PLP', 7, 4)?.texto).toBe('11% c/div');
-    expect(chipRendimiento('PLP', 7, null)?.texto).toBe('7% sin div.');
-    expect(chipRendimiento('PMP', null, 4)).toBeNull();
-    expect(chipRendimiento('ETF', 7, 4)).toBeNull();
-  });
   it('dividendo de 12 meses: suma de los pagos de los últimos 365 días entre el cierre', () => {
     const ahora = '2026-12-11T12:00:00.000Z';
     const r = calcularDividendoAnual({ ahora, precio: 100, dividendos: [{ date: '2025-12-20', amount: 1 }, { date: '2026-03-20', amount: 1 }, { date: '2026-06-20', amount: 1 }, { date: '2026-09-20', amount: 1 }, { date: '2025-09-01', amount: 5 }] });
