@@ -1,5 +1,5 @@
 // v173: razones por las que una acción de la Watchlist (corrida de entrada) se compra, espera o no se compra. Solo redacta lo que el código ya calculó; no decide nada ni usa IA.
-// Las usan el resumen en palabras simples (línea «Por qué…») y la etiqueta corta junto al icono de la Watchlist.
+// Las usa el resumen en palabras simples (línea «Por qué…»).
 
 export interface EntradaRazones {
   decision: string | null;
@@ -38,17 +38,4 @@ export function razonesEntrada(e: EntradaRazones): Razon[] {
   const d = (e.decision ?? '').toUpperCase();
   if (r.length === 0 && d === 'ESPERAR' && pmp) r.push({ corto: 'Sin señal de entrada', largo: 'no hay señal técnica de entrada suficiente', bloquea: false });
   return r;
-}
-
-/** Etiqueta corta para la Watchlist: ESPERAR/VIGILAR dicen qué falta; NO_COMPRAR/BLOQUEADO el motivo principal (+N si hay más). COMPRAR y NO_EVALUABLE no llevan. */
-export function etiquetaWatchlist(e: EntradaRazones): string | null {
-  const d = (e.decision ?? '').toUpperCase();
-  const r = razonesEntrada(e);
-  if (d === 'ESPERAR' || d === 'VIGILAR') return r.length === 0 ? null : r.slice(0, 2).map(x => x.corto).join(' · ');
-  if (d === 'NO_COMPRAR' || d === 'BLOQUEADO') {
-    const b = r.filter(x => x.bloquea);
-    if (b.length === 0) return 'Regla obligatoria';
-    return b.length > 1 ? `${b[0]!.corto} +${b.length - 1}` : b[0]!.corto;
-  }
-  return null;
 }
