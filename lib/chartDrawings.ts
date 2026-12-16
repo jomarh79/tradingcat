@@ -37,9 +37,21 @@ const GAP_DOWN = '244,63,94'
 
 type Candle = { time: Time; open: number; high: number; low: number; close: number }
 
-export function detectGaps(candles: Candle[], minPct = 1, maxCount = 30): Gap[] {
+// Tiempo de la librería (segundos, 'aaaa-mm-dd' o {year,month,day}) → milisegundos
+function timeToMs(t: Time): number {
+  if (typeof t === 'number') return t * 1000
+  if (typeof t === 'string') return Date.parse(t.split('T')[0].split(' ')[0] + 'T00:00:00Z')
+  return Date.UTC(t.year, t.month - 1, t.day)
+}
+
+// maxAgeYears: los gaps más viejos que eso ya no se muestran (contados desde hoy)
+export function detectGaps(candles: Candle[], minPct = 1, maxCount = 30, maxAgeYears = 2): Gap[] {
   const out: Gap[] = []
+  const cutoff = new Date()
+  cutoff.setFullYear(cutoff.getFullYear() - maxAgeYears)
+  const cutoffMs = cutoff.getTime()
   for (let i = 1; i < candles.length; i++) {
+    if (timeToMs(candles[i].time) < cutoffMs) continue
     const prev = candles[i - 1]
     const c = candles[i]
     let up: boolean

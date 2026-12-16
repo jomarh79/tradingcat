@@ -492,7 +492,7 @@ function ChartPageInner() {
   // ── Herramientas de dibujo (rayo, canal paralelo, gaps) ──
   const [tool, setTool] = useState<Tool>('none')
   const [drawings, setDrawings] = useState<Drawing[]>([])
-  const [showGaps, setShowGaps] = useState(true)
+  const [showDraw, setShowDraw] = useState(false) // botón «Dibujar»: apagado = gráfica limpia, encendido = gaps + rayos + canales
   const [pendingCount, setPendingCount] = useState(0) // puntos ya tocados del dibujo en curso
   const toolRef = useRef<Tool>('none')
   const pendingRef = useRef<Anchor[]>([])
@@ -896,10 +896,11 @@ const projection = useMemo(() => {
     const chart = chartRef.current
     const series = candleSeriesRef.current
     if (!chart || !series || !chartData?.candles?.length) return
+    if (!showDraw) return // con «Dibujar» apagado no se pinta nada: gráfica limpia
 
     const prim = new DrawingsPrimitive()
     prim.drawings = drawings
-    prim.gaps = showGaps ? detectGaps(chartData.candles as any, 1) : []
+    prim.gaps = detectGaps(chartData.candles as any, 1) // mínimo 1 %, sin rellenar y de máximo 2 años
     series.attachPrimitive(prim)
 
     const lastTime = chartData.candles[chartData.candles.length - 1].time as Time
@@ -956,7 +957,7 @@ const projection = useMemo(() => {
       try { chart.unsubscribeCrosshairMove(onMove) } catch { /* el gráfico ya no existe */ }
       try { series.detachPrimitive(prim) } catch { /* el gráfico ya no existe */ }
     }
-  }, [chartData, interval, ticker, drawings, showGaps])
+  }, [chartData, interval, ticker, drawings, showDraw])
 
   // ══════════════════════════════════════════════════════════════════════
   // EFECTO 4 — Marcadores: ejecuciones de todos los trades del ticker + patrones de velas.
@@ -1311,21 +1312,16 @@ useEffect(() => {
           <button onClick={() => setShowMogalef(v => !v)} style={fb(showMogalef)}>Mogalef</button>
           <button onClick={() => setShowProjection(v => !v)} style={fb(showProjection)}>Proyección 5V</button>
         </div>
-                <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap', alignItems: 'center' }}>
-          <span style={{ fontSize: 10, color: '#666', fontWeight: 700, letterSpacing: 0.5 }}>DIBUJAR</span>
-          <button onClick={() => setTool(t => (t === 'ray' ? 'none' : 'ray'))} style={fb(tool === 'ray')}>Rayo</button>
-          <button onClick={() => setTool(t => (t === 'channel' ? 'none' : 'channel'))} style={fb(tool === 'channel')}>Canal paralelo</button>
-          <button onClick={() => setTool(t => (t === 'erase' ? 'none' : 'erase'))} style={fb(tool === 'erase')}>Borrar</button>
-          <button onClick={() => setDrawings(d => d.slice(0, -1))} disabled={drawings.length === 0} style={{ ...fb(false), opacity: drawings.length ? 1 : 0.4 }}>Deshacer</button>
-          <button
-            onClick={() => { if (drawings.length && confirm('¿Borrar todos los dibujos de este ticker y periodo?')) setDrawings([]) }}
-            disabled={drawings.length === 0}
-            style={{ ...fb(false), opacity: drawings.length ? 1 : 0.4 }}>
-            Limpiar todo
-          </button>
-          <span style={{ width: 1, background: '#222', margin: '2px 4px' }} />
-          <button onClick={() => setShowGaps(v => !v)} style={fb(showGaps)}>Gaps</button>
-          {tool !== 'none' && (
+        <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button onClick={() => { if (showDraw) setTool('none'); setShowDraw(v => !v) }} style={fb(showDraw)}>Dibujar</button>
+          {showDraw && (
+            <>
+              <button onClick={() => setTool(t => (t === 'ray' ? 'none' : 'ray'))} style={fb(tool === 'ray')}>Rayo</button>
+              <button onClick={() => setTool(t => (t === 'channel' ? 'none' : 'channel'))} style={fb(tool === 'channel')}>Canal paralelo</button>
+              <button onClick={() => setTool(t => (t === 'erase' ? 'none' : 'erase'))} style={fb(tool === 'erase')}>Borrar</button>
+            </>
+          )}
+          {showDraw && tool !== 'none' && (
             <span style={{ fontSize: 11, color: C.accent }}>
               {tool === 'erase' ? 'Toca una línea para borrarla'
                 : tool === 'ray' ? (pendingCount === 0 ? 'Toca el punto de inicio' : 'Toca el segundo punto: el rayo sigue hacia la derecha')
