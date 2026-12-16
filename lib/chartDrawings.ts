@@ -12,10 +12,10 @@ import type {
 } from 'lightweight-charts'
 import type { CanvasRenderingTarget2D } from 'fancy-canvas'
 
-export type Tool = 'none' | 'ray' | 'channel' | 'triangle' | 'hs' | 'measure' | 'erase'
+export type Tool = 'none' | 'ray' | 'channel' | 'triangle' | 'hs' | 'fib' | 'measure' | 'erase'
 
 // Cuántos puntos se tocan para terminar cada dibujo
-export const POINTS_NEEDED: Record<'ray' | 'channel' | 'triangle' | 'hs', number> = { ray: 2, channel: 3, triangle: 3, hs: 5 }
+export const POINTS_NEEDED: Record<'ray' | 'channel' | 'triangle' | 'hs' | 'fib', number> = { ray: 2, channel: 3, triangle: 3, hs: 5, fib: 2 }
 
 // Un punto del dibujo: la vela (tiempo) y el precio donde se tocó
 export type Anchor = { time: Time; price: number }
@@ -26,6 +26,8 @@ export type Drawing =
   | { id: string; kind: 'triangle'; p1: Anchor; p2: Anchor; p3: Anchor }
   // Hombro izquierdo, valle, cabeza, valle, hombro derecho
   | { id: string; kind: 'hs'; pts: Anchor[] }
+  // Retroceso de Fibonacci: 0 en el 2.º punto, 1 en el 1.er punto
+  | { id: string; kind: 'fib'; p1: Anchor; p2: Anchor }
 
 export type Gap = { time: Time; top: number; bottom: number; up: boolean; pct: number }
 
@@ -35,6 +37,11 @@ export const RAY_COLOR = '#00bfff'
 export const CHANNEL_COLOR = '#a78bfa'
 export const TRIANGLE_COLOR = '#fbbf24'
 export const HS_COLOR = '#f472b6'
+export const FIB_COLOR = '#38bdf8'
+export const FIB_LEVELS: { r: number; color: string }[] = [
+  { r: 0, color: '#9ca3af' }, { r: 0.236, color: '#f43f5e' }, { r: 0.382, color: '#f97316' }, { r: 0.5, color: '#eab308' },
+  { r: 0.618, color: '#22c55e' }, { r: 0.786, color: '#06b6d4' }, { r: 1, color: '#9ca3af' },
+]
 const GAP_UP = '34,197,94'
 const GAP_DOWN = '244,63,94'
 
@@ -170,6 +177,17 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       if (ln.par) dist = Math.min(dist, distToRay(x, y, ln.par))
       return dist
     }
+    if (d.kind === 'fib') {
+      const a = this._xy(d.p1)
+      const b = this._xy(d.p2)
+      if (!a || !b) return null
+      let best = Infinity
+      for (const lv of FIB_LEVELS) {
+        const ly = b.y + (a.y - b.y) * lv.r
+        if (x >= Math.min(a.x, b.x) - 12) best = Math.min(best, Math.abs(y - ly))
+      }
+      return best
+    }
     const pts = this._poly(d.kind === 'triangle' ? [d.p1, d.p2, d.p3] : d.pts)
     if (!pts) return null
     let dist = Infinity
@@ -270,6 +288,8 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         } else if (t === 'triangle') {
           if (pts.length === 2) this._paintPolyline(ctx, pts, TRIANGLE_COLOR, 0.6)
           else this._paintDrawing(ctx, { id: '', kind: 'triangle', p1: pts[0], p2: pts[1], p3: pts[2] }, 0.6)
+        } else if (t === 'fib') {
+          this._paintDrawing(ctx, { id: '', kind: 'fib', p1: pts[0], p2: pts[1] }, 0.6)
         } else if (t === 'hs') {
           if (pts.length >= 5) this._paintDrawing(ctx, { id: '', kind: 'hs', pts: pts.slice(0, 5) }, 0.6)
           else this._paintPolyline(ctx, pts, HS_COLOR, 0.6)
@@ -277,7 +297,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       }
 
       // 3b) Puntos ya tocados: círculos numerados (en H-C-H también dice qué es cada uno)
-      if (this.pending.length > 0 && (this.pendingTool === 'hs' || this.pendingTool === 'triangle' || this.pendingTool === 'channel' || this.pendingTool === 'ray')) {
+      if (this.pending.length > 0 && (this.pendingTool === 'hs' || this.pendingTool === 'fib' || this.pendingTool === 'triangle' || this.pendingTool === 'channel' || this.pendingTool === 'ray')) {
         const roles = this.pendingTool === 'hs' ? ['Hombro izq.', 'Valle', 'Cabeza', 'Valle', 'Hombro der.'] : []
         this.pending.forEach((a, i) => {
           const q = this._xy(a)
@@ -307,6 +327,41 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     if (d.kind === 'ray' || d.kind === 'channel') {
       const ln = this._lines(d.p1, d.p2, d.kind === 'channel' ? d.p3 : null)
       if (ln) this._paintLines(ctx, ln, colorOverride || (d.kind === 'channel' ? CHANNEL_COLOR : RAY_COLOR), alpha)
+      return
+    }
+    if (d.kind === 'fib') {
+      const a = this._xy(d.p1)
+      const b = this._xy(d.p2)
+      if (!a || !b) return
+      const left = Math.min(a.x, b.x)
+      const right = Math.max(this._width, left + 1)
+      const yAt = (r: number) => b.y + (a.y - b.y) * r
+      const priceAt = (r: number) => d.p2.price + (d.p1.price - d.p2.price) * r
+      ctx.save()
+      // Bandas suaves entre niveles
+      for (let i = 0; i < FIB_LEVELS.length - 1; i++) {
+        ctx.globalAlpha = alpha * 0.07
+        ctx.fillStyle = FIB_LEVELS[i + 1].color
+        const y1 = yAt(FIB_LEVELS[i].r)
+        const y2 = yAt(FIB_LEVELS[i + 1].r)
+        ctx.fillRect(left, Math.min(y1, y2), right - left, Math.abs(y2 - y1))
+      }
+      ctx.globalAlpha = alpha
+      ctx.font = 'bold 10px sans-serif'
+      ctx.textAlign = 'left'
+      for (const lv of FIB_LEVELS) {
+        const y = yAt(lv.r)
+        ctx.strokeStyle = lv.color
+        ctx.lineWidth = 1.2
+        ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(right, y); ctx.stroke()
+        ctx.fillStyle = lv.color
+        ctx.fillText(`${lv.r} (${priceAt(lv.r).toFixed(2)})`, left + 4, y - 3)
+      }
+      // Diagonal punteada entre los dos puntos
+      ctx.strokeStyle = FIB_COLOR
+      ctx.setLineDash([4, 4])
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke()
+      ctx.restore()
       return
     }
     if (d.kind === 'triangle') {

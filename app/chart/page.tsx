@@ -936,6 +936,7 @@ const projection = useMemo(() => {
         t === 'ray' ? { id, kind: 'ray', p1: next[0], p2: next[1] }
         : t === 'channel' ? { id, kind: 'channel', p1: next[0], p2: next[1], p3: next[2] }
         : t === 'triangle' ? { id, kind: 'triangle', p1: next[0], p2: next[1], p3: next[2] }
+        : t === 'fib' ? { id, kind: 'fib', p1: next[0], p2: next[1] }
         : { id, kind: 'hs', pts: next }
       setDrawings(prev => [...prev, d])
       setTool('none')
@@ -1406,6 +1407,7 @@ useEffect(() => {
               <button onClick={() => setTool(t => (t === 'channel' ? 'none' : 'channel'))} style={fb(tool === 'channel')}>Canal paralelo</button>
               <button onClick={() => setTool(t => (t === 'triangle' ? 'none' : 'triangle'))} style={fb(tool === 'triangle')}>Triángulo</button>
               <button onClick={() => setTool(t => (t === 'hs' ? 'none' : 'hs'))} style={fb(tool === 'hs')}>H-C-H</button>
+              <button onClick={() => setTool(t => (t === 'fib' ? 'none' : 'fib'))} style={fb(tool === 'fib')}>Fibonacci</button>
               <button onClick={() => setTool(t => (t === 'measure' ? 'none' : 'measure'))} style={fb(tool === 'measure')}>Medir</button>
               <button onClick={() => setTool(t => (t === 'erase' ? 'none' : 'erase'))} style={fb(tool === 'erase')}>Borrar</button>
             </>
@@ -1417,6 +1419,7 @@ useEffect(() => {
                 : tool === 'triangle' ? `Toca el vértice ${pendingCount + 1} de 3`
                 : tool === 'hs' ? ['Toca el hombro izquierdo', 'Toca el valle izquierdo (entre hombro y cabeza)', 'Toca la cabeza', 'Toca el valle derecho', 'Toca el hombro derecho'][pendingCount]
                 : tool === 'ray' ? (pendingCount === 0 ? 'Toca el punto de inicio' : 'Toca el segundo punto: el rayo sigue hacia la derecha')
+                : tool === 'fib' ? (pendingCount === 0 ? 'Toca el inicio del movimiento (un máximo o mínimo)' : 'Toca el final del movimiento')
                 : pendingCount === 0 ? 'Toca el primer punto de la línea'
                 : pendingCount === 1 ? 'Toca el segundo punto de la línea'
                 : 'Toca un punto del lado opuesto para fijar el ancho del canal'}
