@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import {
   createChart, CandlestickSeries, HistogramSeries, LineSeries,
   createSeriesMarkers, ColorType, LineStyle, IChartApi,
+  type MouseEventParams, type Time,
 } from 'lightweight-charts'
 import { supabase } from '@/lib/supabase'
 import { rsiSeries, macdSeries, adxSeries, koncordeSeries, detectCandlePatterns, mogalefBandsSeries } from '@/lib/indicators'
