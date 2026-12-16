@@ -276,6 +276,28 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         }
       }
 
+      // 3b) Puntos ya tocados: círculos numerados (en H-C-H también dice qué es cada uno)
+      if (this.pending.length > 0 && (this.pendingTool === 'hs' || this.pendingTool === 'triangle' || this.pendingTool === 'channel' || this.pendingTool === 'ray')) {
+        const roles = this.pendingTool === 'hs' ? ['Hombro izq.', 'Valle', 'Cabeza', 'Valle', 'Hombro der.'] : []
+        this.pending.forEach((a, i) => {
+          const q = this._xy(a)
+          if (!q) return
+          ctx.save()
+          ctx.fillStyle = HS_COLOR
+          ctx.beginPath(); ctx.arc(q.x, q.y, 9, 0, Math.PI * 2); ctx.fill()
+          ctx.fillStyle = '#000'
+          ctx.font = 'bold 11px sans-serif'
+          ctx.textAlign = 'center'
+          ctx.fillText(String(i + 1), q.x, q.y + 4)
+          if (roles[i]) {
+            ctx.fillStyle = HS_COLOR
+            ctx.font = 'bold 10px sans-serif'
+            ctx.fillText(roles[i], q.x, q.y - 14)
+          }
+          ctx.restore()
+        })
+      }
+
       // 4) Regla de medición (temporal)
       if (this.measure) this._paintMeasure(ctx, this.measure, mediaSize.width)
     })
@@ -326,6 +348,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     // Etiquetas: arriba del punto si es un pico, abajo si es un valle (por si el patrón es invertido)
     const valleysY = (pts[1].y + pts[3].y) / 2
     ctx.fillStyle = HS_COLOR
+    ;[pts[1], pts[3]].forEach(v => { ctx.beginPath(); ctx.arc(v.x, v.y, 3, 0, Math.PI * 2); ctx.fill() })
     ctx.font = 'bold 10px sans-serif'
     ctx.textAlign = 'center'
     ;([[0, 'Hombro'], [2, 'Cabeza'], [4, 'Hombro']] as [number, string][]).forEach(([i, label]) => {
