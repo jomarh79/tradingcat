@@ -1,4 +1,4 @@
-// Herramientas de dibujo para la gráfica: rayo (línea de tendencia), canal paralelo y gaps automáticos.
+// Herramientas de dibujo para la gráfica: rayo, canal paralelo, triángulo, hombro-cabeza-hombro, regla de medición y gaps automáticos.
 // Todo se pinta como un "primitive" pegado a la serie de velas, así se mueve y escala junto con la gráfica.
 import type {
   IChartApi,
@@ -12,7 +12,10 @@ import type {
 } from 'lightweight-charts'
 import type { CanvasRenderingTarget2D } from 'fancy-canvas'
 
-export type Tool = 'none' | 'ray' | 'channel' | 'erase'
+export type Tool = 'none' | 'ray' | 'channel' | 'triangle' | 'hs' | 'measure' | 'erase'
+
+// Cuántos puntos se tocan para terminar cada dibujo
+export const POINTS_NEEDED: Record<'ray' | 'channel' | 'triangle' | 'hs', number> = { ray: 2, channel: 3, triangle: 3, hs: 5 }
 
 // Un punto del dibujo: la vela (tiempo) y el precio donde se tocó
 export type Anchor = { time: Time; price: number }
@@ -20,31 +23,37 @@ export type Anchor = { time: Time; price: number }
 export type Drawing =
   | { id: string; kind: 'ray'; p1: Anchor; p2: Anchor }
   | { id: string; kind: 'channel'; p1: Anchor; p2: Anchor; p3: Anchor }
+  | { id: string; kind: 'triangle'; p1: Anchor; p2: Anchor; p3: Anchor }
+  // Hombro izquierdo, valle, cabeza, valle, hombro derecho
+  | { id: string; kind: 'hs'; pts: Anchor[] }
 
 export type Gap = { time: Time; top: number; bottom: number; up: boolean; pct: number }
 
+export type Measure = { p1: Anchor; p2: Anchor; label: string }
+
 export const RAY_COLOR = '#00bfff'
 export const CHANNEL_COLOR = '#a78bfa'
+export const TRIANGLE_COLOR = '#fbbf24'
+export const HS_COLOR = '#f472b6'
 const GAP_UP = '34,197,94'
 const GAP_DOWN = '244,63,94'
 
-/* ─────────────────────────────────────────────────────────────
-   GAPS AUTOMÁTICOS
-   Gap alcista: el mínimo de la vela queda por encima del máximo de la anterior. Gap bajista: al revés.
-   Solo cuentan los de al menos `minPct` %. Si el precio ya entró en el hueco, solo queda la parte sin cubrir;
-   si lo cubrió por completo, desaparece.
-───────────────────────────────────────────────────────────── */
-
-type Candle = { time: Time; open: number; high: number; low: number; close: number }
-
 // Tiempo de la librería (segundos, 'aaaa-mm-dd' o {year,month,day}) → milisegundos
-function timeToMs(t: Time): number {
+export function timeToMs(t: Time): number {
   if (typeof t === 'number') return t * 1000
   if (typeof t === 'string') return Date.parse(t.split('T')[0].split(' ')[0] + 'T00:00:00Z')
   return Date.UTC(t.year, t.month - 1, t.day)
 }
 
-// maxAgeYears: los gaps más viejos que eso ya no se muestran (contados desde hoy)
+/* ─────────────────────────────────────────────────────────────
+   GAPS AUTOMÁTICOS
+   Gap alcista: el mínimo de la vela queda por encima del máximo de la anterior. Gap bajista: al revés.
+   Solo cuentan los de al menos `minPct` %. Si el precio ya entró en el hueco, solo queda la parte sin cubrir;
+   si lo cubrió por completo, desaparece. Los de más de `maxAgeYears` años no se muestran.
+───────────────────────────────────────────────────────────── */
+
+type Candle = { time: Time; open: number; high: number; low: number; close: number }
+
 export function detectGaps(candles: Candle[], minPct = 1, maxCount = 30, maxAgeYears = 2): Gap[] {
   const out: Gap[] = []
   const cutoff = new Date()
@@ -97,12 +106,22 @@ function distToRay(px: number, py: number, s: Seg): number {
   return Math.hypot(px - (s.x1 + t * dx), py - (s.y1 + t * dy))
 }
 
+// Distancia de un punto a un segmento (hasta donde termina)
+function distToSeg(px: number, py: number, a: Pt, b: Pt): number {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const len2 = dx * dx + dy * dy || 1
+  const t = Math.max(0, Math.min(1, ((px - a.x) * dx + (py - a.y) * dy) / len2))
+  return Math.hypot(px - (a.x + t * dx), py - (a.y + t * dy))
+}
+
 export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
   drawings: Drawing[] = []
   gaps: Gap[] = []
   pending: Anchor[] = []
   preview: Anchor | null = null
   pendingTool: Tool = 'none'
+  measure: Measure | null = null
 
   private _chart: IChartApi | null = null
   private _series: ISeriesApi<SeriesType, Time> | null = null
@@ -137,13 +156,30 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
   findNear(x: number, y: number, tolerance = 12): string | null {
     let best: { id: string; d: number } | null = null
     for (const d of this.drawings) {
-      const ln = this._lines(d.p1, d.p2, d.kind === 'channel' ? d.p3 : null)
-      if (!ln) continue
-      let dist = distToRay(x, y, ln.base)
-      if (ln.par) dist = Math.min(dist, distToRay(x, y, ln.par))
-      if (dist <= tolerance && (!best || dist < best.d)) best = { id: d.id, d: dist }
+      const dist = this._distance(d, x, y)
+      if (dist != null && dist <= tolerance && (!best || dist < best.d)) best = { id: d.id, d: dist }
     }
     return best ? best.id : null
+  }
+
+  private _distance(d: Drawing, x: number, y: number): number | null {
+    if (d.kind === 'ray' || d.kind === 'channel') {
+      const ln = this._lines(d.p1, d.p2, d.kind === 'channel' ? d.p3 : null)
+      if (!ln) return null
+      let dist = distToRay(x, y, ln.base)
+      if (ln.par) dist = Math.min(dist, distToRay(x, y, ln.par))
+      return dist
+    }
+    const pts = this._poly(d.kind === 'triangle' ? [d.p1, d.p2, d.p3] : d.pts)
+    if (!pts) return null
+    let dist = Infinity
+    const n = d.kind === 'triangle' ? pts.length : pts.length - 1 // el triángulo se cierra, el hombro-cabeza-hombro no
+    for (let i = 0; i < n; i++) dist = Math.min(dist, distToSeg(x, y, pts[i], pts[(i + 1) % pts.length]))
+    if (d.kind === 'hs' && pts.length === 5) {
+      const neck = this._neckline(pts)
+      if (neck) dist = Math.min(dist, distToRay(x, y, neck))
+    }
+    return dist
   }
 
   private _xy(a: Anchor): Pt | null {
@@ -151,6 +187,16 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     const x = this._chart.timeScale().timeToCoordinate(a.time)
     const y = this._series.priceToCoordinate(a.price)
     return x == null || y == null ? null : { x: x as number, y: y as number }
+  }
+
+  private _poly(anchors: Anchor[]): Pt[] | null {
+    const out: Pt[] = []
+    for (const a of anchors) {
+      const p = this._xy(a)
+      if (!p) return null
+      out.push(p)
+    }
+    return out
   }
 
   // Línea base (y la paralela si hay tercer punto), siempre extendida hacia la derecha
@@ -171,6 +217,17 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       }
     }
     return { base, par }
+  }
+
+  // Línea de cuello del hombro-cabeza-hombro: por los dos valles (puntos 2 y 4), hacia la derecha
+  private _neckline(pts: Pt[]): Seg | null {
+    const a = pts[1]
+    const b = pts[3]
+    if (!a || !b || a.x === b.x) return null
+    const [l, r] = a.x < b.x ? [a, b] : [b, a]
+    const m = (r.y - l.y) / (r.x - l.x)
+    const xe = Math.max(this._width, r.x) + 1
+    return { x1: l.x, y1: l.y, x2: xe, y2: l.y + m * (xe - l.x) }
   }
 
   private _draw(target: CanvasRenderingTarget2D): void {
@@ -200,23 +257,103 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       }
 
       // 2) Dibujos guardados
-      for (const d of this.drawings) {
-        const ln = this._lines(d.p1, d.p2, d.kind === 'channel' ? d.p3 : null)
-        if (ln) this._paint(ctx, ln, d.kind === 'channel' ? CHANNEL_COLOR : RAY_COLOR, 1)
-      }
+      for (const d of this.drawings) this._paintDrawing(ctx, d, 1)
 
       // 3) Vista previa mientras se colocan los puntos (la línea sigue al cursor)
-      if (this.pending.length > 0 && this.preview && this.pendingTool !== 'none' && this.pendingTool !== 'erase') {
-        const p1 = this.pending[0]
-        const p2 = this.pending.length >= 2 ? this.pending[1] : this.preview
-        const p3 = this.pendingTool === 'channel' && this.pending.length >= 2 ? this.preview : null
-        const ln = this._lines(p1, p2, p3)
-        if (ln) this._paint(ctx, ln, this.pendingTool === 'channel' ? CHANNEL_COLOR : RAY_COLOR, 0.6)
+      if (this.pending.length > 0 && this.preview && this.pendingTool !== 'none' && this.pendingTool !== 'erase' && this.pendingTool !== 'measure') {
+        const pts = [...this.pending, this.preview]
+        const t = this.pendingTool
+        if (t === 'ray') this._paintDrawing(ctx, { id: '', kind: 'ray', p1: pts[0], p2: pts[1] }, 0.6)
+        else if (t === 'channel') {
+          if (pts.length === 2) this._paintDrawing(ctx, { id: '', kind: 'ray', p1: pts[0], p2: pts[1] }, 0.6, CHANNEL_COLOR)
+          else this._paintDrawing(ctx, { id: '', kind: 'channel', p1: pts[0], p2: pts[1], p3: pts[2] }, 0.6)
+        } else if (t === 'triangle') {
+          if (pts.length === 2) this._paintPolyline(ctx, pts, TRIANGLE_COLOR, 0.6)
+          else this._paintDrawing(ctx, { id: '', kind: 'triangle', p1: pts[0], p2: pts[1], p3: pts[2] }, 0.6)
+        } else if (t === 'hs') {
+          if (pts.length >= 5) this._paintDrawing(ctx, { id: '', kind: 'hs', pts: pts.slice(0, 5) }, 0.6)
+          else this._paintPolyline(ctx, pts, HS_COLOR, 0.6)
+        }
       }
+
+      // 4) Regla de medición (temporal)
+      if (this.measure) this._paintMeasure(ctx, this.measure, mediaSize.width)
     })
   }
 
-  private _paint(ctx: CanvasRenderingContext2D, ln: Lines, color: string, alpha: number): void {
+  private _paintDrawing(ctx: CanvasRenderingContext2D, d: Drawing, alpha: number, colorOverride?: string): void {
+    if (d.kind === 'ray' || d.kind === 'channel') {
+      const ln = this._lines(d.p1, d.p2, d.kind === 'channel' ? d.p3 : null)
+      if (ln) this._paintLines(ctx, ln, colorOverride || (d.kind === 'channel' ? CHANNEL_COLOR : RAY_COLOR), alpha)
+      return
+    }
+    if (d.kind === 'triangle') {
+      const pts = this._poly([d.p1, d.p2, d.p3])
+      if (!pts) return
+      ctx.save()
+      ctx.globalAlpha = alpha * 0.14
+      ctx.fillStyle = TRIANGLE_COLOR
+      ctx.beginPath()
+      ctx.moveTo(pts[0].x, pts[0].y)
+      ctx.lineTo(pts[1].x, pts[1].y)
+      ctx.lineTo(pts[2].x, pts[2].y)
+      ctx.closePath()
+      ctx.fill()
+      ctx.globalAlpha = alpha
+      ctx.strokeStyle = TRIANGLE_COLOR
+      ctx.lineWidth = 2
+      ctx.stroke()
+      ctx.restore()
+      return
+    }
+    // Hombro-cabeza-hombro
+    const pts = this._poly(d.pts)
+    if (!pts || pts.length < 5) return
+    this._paintPolyline(ctx, pts, HS_COLOR, alpha)
+    const neck = this._neckline(pts)
+    ctx.save()
+    ctx.globalAlpha = alpha
+    ctx.strokeStyle = HS_COLOR
+    if (neck) {
+      ctx.lineWidth = 1.5
+      ctx.setLineDash([6, 5])
+      ctx.beginPath()
+      ctx.moveTo(neck.x1, neck.y1)
+      ctx.lineTo(neck.x2, neck.y2)
+      ctx.stroke()
+      ctx.setLineDash([])
+    }
+    // Etiquetas: arriba del punto si es un pico, abajo si es un valle (por si el patrón es invertido)
+    const valleysY = (pts[1].y + pts[3].y) / 2
+    ctx.fillStyle = HS_COLOR
+    ctx.font = 'bold 10px sans-serif'
+    ctx.textAlign = 'center'
+    ;([[0, 'Hombro'], [2, 'Cabeza'], [4, 'Hombro']] as [number, string][]).forEach(([i, label]) => {
+      const above = pts[i].y < valleysY
+      ctx.fillText(label, pts[i].x, pts[i].y + (above ? -8 : 15))
+    })
+    ctx.restore()
+  }
+
+  private _paintPolyline(ctx: CanvasRenderingContext2D, anchorsOrPts: (Anchor | Pt)[], color: string, alpha: number): void {
+    const pts: Pt[] = []
+    for (const p of anchorsOrPts) {
+      if ('time' in p) { const q = this._xy(p); if (!q) return; pts.push(q) } else pts.push(p)
+    }
+    if (pts.length < 2) return
+    ctx.save()
+    ctx.globalAlpha = alpha
+    ctx.strokeStyle = color
+    ctx.lineWidth = 2
+    ctx.lineJoin = 'round'
+    ctx.beginPath()
+    ctx.moveTo(pts[0].x, pts[0].y)
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y)
+    ctx.stroke()
+    ctx.restore()
+  }
+
+  private _paintLines(ctx: CanvasRenderingContext2D, ln: Lines, color: string, alpha: number): void {
     ctx.save()
     ctx.globalAlpha = alpha
     if (ln.par) {
@@ -250,6 +387,44 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       ctx.moveTo(ln.base.x1, (ln.base.y1 + ln.par.y1) / 2)
       ctx.lineTo(ln.base.x2, (ln.base.y2 + ln.par.y2) / 2)
       ctx.stroke()
+    }
+    ctx.restore()
+  }
+
+  // Regla: rectángulo entre los dos puntos, flecha y etiqueta con el % y los datos
+  private _paintMeasure(ctx: CanvasRenderingContext2D, m: Measure, width: number): void {
+    const a = this._xy(m.p1)
+    const b = this._xy(m.p2)
+    if (!a || !b) return
+    const up = m.p2.price >= m.p1.price
+    const rgb = up ? GAP_UP : GAP_DOWN
+    ctx.save()
+    ctx.fillStyle = `rgba(${rgb},0.16)`
+    ctx.fillRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y))
+    ctx.strokeStyle = `rgba(${rgb},0.9)`
+    ctx.lineWidth = 1
+    ctx.strokeRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y))
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.moveTo(a.x, a.y)
+    ctx.lineTo(b.x, b.y)
+    ctx.stroke()
+    ctx.fillStyle = `rgba(${rgb},1)`
+    ctx.beginPath(); ctx.arc(a.x, a.y, 3.5, 0, Math.PI * 2); ctx.fill()
+    ctx.beginPath(); ctx.arc(b.x, b.y, 3.5, 0, Math.PI * 2); ctx.fill()
+
+    if (m.label) {
+      ctx.font = 'bold 12px sans-serif'
+      const w = ctx.measureText(m.label).width + 16
+      const h = 24
+      let lx = (a.x + b.x) / 2 - w / 2
+      lx = Math.max(4, Math.min(lx, width - w - 4))
+      const ly = Math.max(4, (up ? Math.min(a.y, b.y) - h - 6 : Math.max(a.y, b.y) + 6))
+      ctx.fillStyle = `rgba(${rgb},0.95)`
+      ctx.fillRect(lx, ly, w, h)
+      ctx.fillStyle = '#000'
+      ctx.textAlign = 'left'
+      ctx.fillText(m.label, lx + 8, ly + 16)
     }
     ctx.restore()
   }

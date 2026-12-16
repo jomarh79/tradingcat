@@ -18,7 +18,7 @@ import { buildProjection } from '@/lib/projection'
 import DividendsChart from '../components/DividendsChart'
 import DividendYieldChart from '../components/DividendYieldChart'
 import { RibbonSeries } from '@/lib/ribbonSeriesPlugin'
-import { DrawingsPrimitive, detectGaps, type Drawing, type Anchor, type Tool } from '@/lib/chartDrawings'
+import { DrawingsPrimitive, detectGaps, timeToMs, POINTS_NEEDED, type Drawing, type Anchor, type Tool } from '@/lib/chartDrawings'
 
 import { authedFetch } from "@/lib/authed-fetch";
 
@@ -888,19 +888,19 @@ const projection = useMemo(() => {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  // ══════════════════════════════════════════════════════════════════════
-  // DIBUJOS — pinta rayos, canales y gaps, y atiende los toques sobre la gráfica.
+// ══════════════════════════════════════════════════════════════════════
+  // DIBUJOS — pinta rayos, canales, triángulos, H-C-H, gaps y la regla de medición, y atiende los toques sobre la gráfica.
   // Va después del efecto que crea el gráfico, porque necesita su serie de velas.
   // ══════════════════════════════════════════════════════════════════════
   useEffect(() => {
     const chart = chartRef.current
     const series = candleSeriesRef.current
     if (!chart || !series || !chartData?.candles?.length) return
-    if (!showDraw) return // con «Dibujar» apagado no se pinta nada: gráfica limpia
+    if (!showDraw) return
 
     const prim = new DrawingsPrimitive()
     prim.drawings = drawings
-    prim.gaps = detectGaps(chartData.candles as any, 1) // mínimo 1 %, sin rellenar y de máximo 2 años
+    prim.gaps = detectGaps(chartData.candles as any, 1)
     series.attachPrimitive(prim)
 
     const lastTime = chartData.candles[chartData.candles.length - 1].time as Time
@@ -913,7 +913,7 @@ const projection = useMemo(() => {
 
     const onClick = (param: MouseEventParams<Time>) => {
       const t = toolRef.current
-      if (t === 'none' || !param.point) return
+      if (t === 'none' || t === 'measure' || !param.point) return
       if (t === 'erase') {
         const id = prim.findNear(param.point.x, param.point.y)
         if (id) setDrawings(d => d.filter(x => x.id !== id))
@@ -922,7 +922,7 @@ const projection = useMemo(() => {
       const a = anchorAt(param)
       if (!a) return
       const next = [...pendingRef.current, a]
-      const need = t === 'ray' ? 2 : 3
+      const need = POINTS_NEEDED[t]
       if (next.length < need) {
         pendingRef.current = next
         setPendingCount(next.length)
@@ -932,15 +932,18 @@ const projection = useMemo(() => {
       pendingRef.current = []
       setPendingCount(0)
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
-      const d: Drawing = t === 'ray'
-        ? { id, kind: 'ray', p1: next[0], p2: next[1] }
-        : { id, kind: 'channel', p1: next[0], p2: next[1], p3: next[2] }
+      const d: Drawing =
+        t === 'ray' ? { id, kind: 'ray', p1: next[0], p2: next[1] }
+        : t === 'channel' ? { id, kind: 'channel', p1: next[0], p2: next[1], p3: next[2] }
+        : t === 'triangle' ? { id, kind: 'triangle', p1: next[0], p2: next[1], p3: next[2] }
+        : { id, kind: 'hs', pts: next }
       setDrawings(prev => [...prev, d])
       setTool('none')
     }
 
     // Vista previa: la línea sigue al cursor mientras faltan puntos
     const onMove = (param: MouseEventParams<Time>) => {
+      if (toolRef.current === 'measure') return
       if (pendingRef.current.length === 0) {
         if (prim.pending.length) { prim.pending = []; prim.preview = null; prim.refresh() }
         return
@@ -952,12 +955,95 @@ const projection = useMemo(() => {
 
     chart.subscribeClick(onClick)
     chart.subscribeCrosshairMove(onMove)
+
+    // ── Regla de medición: 1.er toque fija el inicio; al mantener presionado el 2.º punto se ve la medida; al soltar se borra ──
+    const el = containerRef.current
+    let measureP1: Anchor | null = null
+    let pressing = false
+    const rel = (e: PointerEvent) => {
+      const r = el!.getBoundingClientRect()
+      return { x: e.clientX - r.left, y: e.clientY - r.top }
+    }
+    const anchorFromXY = (x: number, y: number): Anchor | null => {
+      const price = series.coordinateToPrice(y)
+      if (price == null) return null
+      const time = chart.timeScale().coordinateToTime(x) ?? lastTime
+      return { time: time as Time, price: price as number }
+    }
+    const showMeasure = (p2: Anchor) => {
+      if (!measureP1) return
+      const diff = p2.price - measureP1.price
+      const pct = (diff / measureP1.price) * 100
+      const ts = chart.timeScale()
+      const i1 = ts.timeToIndex(measureP1.time, true)
+      const i2 = ts.timeToIndex(p2.time, true)
+      const bars = i1 != null && i2 != null ? Math.abs(Math.round(Number(i2) - Number(i1))) : 0
+      const days = Math.round(Math.abs(timeToMs(p2.time) - timeToMs(measureP1.time)) / 86400000)
+      const sg = diff >= 0 ? '+' : '-'
+      const label = `${sg}${Math.abs(pct).toFixed(2)}% · ${sg}$${Math.abs(diff).toFixed(2)} · ${bars} velas · ${days} d`
+      prim.measure = { p1: measureP1, p2, label }
+      prim.refresh()
+    }
+    const clearMeasure = () => {
+      measureP1 = null
+      pressing = false
+      prim.measure = null
+      setPendingCount(0)
+      prim.refresh()
+    }
+    const onDown = (e: PointerEvent) => {
+      if (toolRef.current !== 'measure' || !el) return
+      const { x, y } = rel(e)
+      const a = anchorFromXY(x, y)
+      if (!a) return
+      if (!measureP1) {
+        measureP1 = a
+        setPendingCount(1)
+        prim.measure = { p1: a, p2: a, label: '' }
+        prim.refresh()
+      } else {
+        pressing = true
+        showMeasure(a)
+      }
+    }
+    const onPtrMove = (e: PointerEvent) => {
+      if (toolRef.current !== 'measure' || !measureP1 || !el) return
+      // En celular solo mientras se mantiene presionado; en PC también al pasar el mouse
+      if (e.pointerType === 'touch' && !pressing) return
+      const { x, y } = rel(e)
+      const a = anchorFromXY(x, y)
+      if (a) showMeasure(a)
+    }
+    const onUp = () => { if (pressing) clearMeasure() }
+
+    let measureOn = false
+    if (tool === 'measure' && el) {
+      measureOn = true
+      chart.applyOptions({ handleScroll: false, handleScale: false })
+      el.addEventListener('pointerdown', onDown)
+      el.addEventListener('pointermove', onPtrMove)
+      window.addEventListener('pointerup', onUp)
+      window.addEventListener('pointercancel', onUp)
+    }
+
     return () => {
+      if (measureOn && el) {
+        el.removeEventListener('pointerdown', onDown)
+        el.removeEventListener('pointermove', onPtrMove)
+        window.removeEventListener('pointerup', onUp)
+        window.removeEventListener('pointercancel', onUp)
+        try {
+          chart.applyOptions({
+            handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: !isMobile },
+            handleScale: true,
+          })
+        } catch { /* el gráfico ya no existe */ }
+      }
       try { chart.unsubscribeClick(onClick) } catch { /* el gráfico ya no existe */ }
       try { chart.unsubscribeCrosshairMove(onMove) } catch { /* el gráfico ya no existe */ }
       try { series.detachPrimitive(prim) } catch { /* el gráfico ya no existe */ }
     }
-  }, [chartData, interval, ticker, drawings, showDraw])
+  }, [chartData, interval, ticker, drawings, showDraw, tool])
 
   // ══════════════════════════════════════════════════════════════════════
   // EFECTO 4 — Marcadores: ejecuciones de todos los trades del ticker + patrones de velas.
@@ -1318,12 +1404,18 @@ useEffect(() => {
             <>
               <button onClick={() => setTool(t => (t === 'ray' ? 'none' : 'ray'))} style={fb(tool === 'ray')}>Rayo</button>
               <button onClick={() => setTool(t => (t === 'channel' ? 'none' : 'channel'))} style={fb(tool === 'channel')}>Canal paralelo</button>
+              <button onClick={() => setTool(t => (t === 'triangle' ? 'none' : 'triangle'))} style={fb(tool === 'triangle')}>Triángulo</button>
+              <button onClick={() => setTool(t => (t === 'hs' ? 'none' : 'hs'))} style={fb(tool === 'hs')}>H-C-H</button>
+              <button onClick={() => setTool(t => (t === 'measure' ? 'none' : 'measure'))} style={fb(tool === 'measure')}>Medir</button>
               <button onClick={() => setTool(t => (t === 'erase' ? 'none' : 'erase'))} style={fb(tool === 'erase')}>Borrar</button>
             </>
           )}
-          {showDraw && tool !== 'none' && (
+          {tool !== 'none' && (
             <span style={{ fontSize: 11, color: C.accent }}>
               {tool === 'erase' ? 'Toca una línea para borrarla'
+                : tool === 'measure' ? (pendingCount === 0 ? 'Toca el punto de inicio' : 'Mantén presionado el 2.º punto para ver la medida (al soltar desaparece)')
+                : tool === 'triangle' ? `Toca el vértice ${pendingCount + 1} de 3`
+                : tool === 'hs' ? ['Toca el hombro izquierdo', 'Toca el valle izquierdo (entre hombro y cabeza)', 'Toca la cabeza', 'Toca el valle derecho', 'Toca el hombro derecho'][pendingCount]
                 : tool === 'ray' ? (pendingCount === 0 ? 'Toca el punto de inicio' : 'Toca el segundo punto: el rayo sigue hacia la derecha')
                 : pendingCount === 0 ? 'Toca el primer punto de la línea'
                 : pendingCount === 1 ? 'Toca el segundo punto de la línea'
