@@ -17,6 +17,7 @@ import { buildProjection } from '@/lib/projection'
 import DividendsChart from '../components/DividendsChart'
 import DividendYieldChart from '../components/DividendYieldChart'
 import { RibbonSeries } from '@/lib/ribbonSeriesPlugin'
+import { DrawingsPrimitive, detectGaps, type Drawing, type Anchor, type Tool } from '@/lib/chartDrawings'
 
 import { authedFetch } from "@/lib/authed-fetch";
 
@@ -487,6 +488,17 @@ function ChartPageInner() {
   const markersPluginRef = useRef<any>(null)
   const projectionSeriesRef = useRef<any[]>([])
 
+  // ── Herramientas de dibujo (rayo, canal paralelo, gaps) ──
+  const [tool, setTool] = useState<Tool>('none')
+  const [drawings, setDrawings] = useState<Drawing[]>([])
+  const [showGaps, setShowGaps] = useState(true)
+  const [pendingCount, setPendingCount] = useState(0) // puntos ya tocados del dibujo en curso
+  const toolRef = useRef<Tool>('none')
+  const pendingRef = useRef<Anchor[]>([])
+  const loadedKeyRef = useRef('')
+  const drawKey = `tc-draw-${ticker}-${interval}` // los dibujos son por ticker y por periodo
+  toolRef.current = tool
+
   const getChartData = useCallback((sym: string, iv: Interval): Promise<ChartData> => {
     const key = `${sym}-${iv}`
     const entry = cacheRef.current[key]
@@ -849,6 +861,103 @@ const projection = useMemo(() => {
   }, [chartData, interval, dailyStats])
 
   // ══════════════════════════════════════════════════════════════════════
+  // DIBUJOS — guardado en el navegador (por ticker y periodo).
+  // El de guardar va ANTES que el de cargar: así, al cambiar de ticker no se escriben los dibujos viejos en la llave nueva.
+  // ══════════════════════════════════════════════════════════════════════
+  useEffect(() => {
+    if (loadedKeyRef.current !== drawKey) return
+    try { localStorage.setItem(drawKey, JSON.stringify(drawings)) } catch { /* sin almacenamiento disponible */ }
+  }, [drawings, drawKey])
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(drawKey)
+      const parsed = raw ? JSON.parse(raw) : []
+      setDrawings(Array.isArray(parsed) ? parsed : [])
+    } catch { setDrawings([]) }
+    loadedKeyRef.current = drawKey
+    setTool('none')
+  }, [drawKey])
+
+  // Cambiar de herramienta cancela el dibujo a medias; Esc también
+  useEffect(() => { pendingRef.current = []; setPendingCount(0) }, [tool])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setTool('none') }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  // ══════════════════════════════════════════════════════════════════════
+  // DIBUJOS — pinta rayos, canales y gaps, y atiende los toques sobre la gráfica.
+  // Va después del efecto que crea el gráfico, porque necesita su serie de velas.
+  // ══════════════════════════════════════════════════════════════════════
+  useEffect(() => {
+    const chart = chartRef.current
+    const series = candleSeriesRef.current
+    if (!chart || !series || !chartData?.candles?.length) return
+
+    const prim = new DrawingsPrimitive()
+    prim.drawings = drawings
+    prim.gaps = showGaps ? detectGaps(chartData.candles as any, 1) : []
+    series.attachPrimitive(prim)
+
+    const lastTime = chartData.candles[chartData.candles.length - 1].time as Time
+    const anchorAt = (param: MouseEventParams<Time>): Anchor | null => {
+      if (!param.point) return null
+      const price = series.coordinateToPrice(param.point.y)
+      if (price == null) return null
+      return { time: (param.time ?? lastTime) as Time, price: price as number }
+    }
+
+    const onClick = (param: MouseEventParams<Time>) => {
+      const t = toolRef.current
+      if (t === 'none' || !param.point) return
+      if (t === 'erase') {
+        const id = prim.findNear(param.point.x, param.point.y)
+        if (id) setDrawings(d => d.filter(x => x.id !== id))
+        return
+      }
+      const a = anchorAt(param)
+      if (!a) return
+      const next = [...pendingRef.current, a]
+      const need = t === 'ray' ? 2 : 3
+      if (next.length < need) {
+        pendingRef.current = next
+        setPendingCount(next.length)
+        prim.pending = next; prim.pendingTool = t; prim.refresh()
+        return
+      }
+      pendingRef.current = []
+      setPendingCount(0)
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+      const d: Drawing = t === 'ray'
+        ? { id, kind: 'ray', p1: next[0], p2: next[1] }
+        : { id, kind: 'channel', p1: next[0], p2: next[1], p3: next[2] }
+      setDrawings(prev => [...prev, d])
+      setTool('none')
+    }
+
+    // Vista previa: la línea sigue al cursor mientras faltan puntos
+    const onMove = (param: MouseEventParams<Time>) => {
+      if (pendingRef.current.length === 0) {
+        if (prim.pending.length) { prim.pending = []; prim.preview = null; prim.refresh() }
+        return
+      }
+      const a = anchorAt(param)
+      if (!a) return
+      prim.pending = pendingRef.current; prim.pendingTool = toolRef.current; prim.preview = a; prim.refresh()
+    }
+
+    chart.subscribeClick(onClick)
+    chart.subscribeCrosshairMove(onMove)
+    return () => {
+      try { chart.unsubscribeClick(onClick) } catch { /* el gráfico ya no existe */ }
+      try { chart.unsubscribeCrosshairMove(onMove) } catch { /* el gráfico ya no existe */ }
+      try { series.detachPrimitive(prim) } catch { /* el gráfico ya no existe */ }
+    }
+  }, [chartData, interval, ticker, drawings, showGaps])
+
+  // ══════════════════════════════════════════════════════════════════════
   // EFECTO 4 — Marcadores: ejecuciones de todos los trades del ticker + patrones de velas.
   // createSeriesMarkers REEMPLAZA todos los marcadores en cada llamada.
   // ══════════════════════════════════════════════════════════════════════
@@ -1200,6 +1309,30 @@ useEffect(() => {
           <button onClick={() => setShowPatterns(v => !v)} style={fb(showPatterns)}>Patrones</button>
           <button onClick={() => setShowMogalef(v => !v)} style={fb(showMogalef)}>Mogalef</button>
           <button onClick={() => setShowProjection(v => !v)} style={fb(showProjection)}>Proyección 5V</button>
+        </div>
+                <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+          <span style={{ fontSize: 10, color: '#666', fontWeight: 700, letterSpacing: 0.5 }}>DIBUJAR</span>
+          <button onClick={() => setTool(t => (t === 'ray' ? 'none' : 'ray'))} style={fb(tool === 'ray')}>Rayo</button>
+          <button onClick={() => setTool(t => (t === 'channel' ? 'none' : 'channel'))} style={fb(tool === 'channel')}>Canal paralelo</button>
+          <button onClick={() => setTool(t => (t === 'erase' ? 'none' : 'erase'))} style={fb(tool === 'erase')}>Borrar</button>
+          <button onClick={() => setDrawings(d => d.slice(0, -1))} disabled={drawings.length === 0} style={{ ...fb(false), opacity: drawings.length ? 1 : 0.4 }}>Deshacer</button>
+          <button
+            onClick={() => { if (drawings.length && confirm('¿Borrar todos los dibujos de este ticker y periodo?')) setDrawings([]) }}
+            disabled={drawings.length === 0}
+            style={{ ...fb(false), opacity: drawings.length ? 1 : 0.4 }}>
+            Limpiar todo
+          </button>
+          <span style={{ width: 1, background: '#222', margin: '2px 4px' }} />
+          <button onClick={() => setShowGaps(v => !v)} style={fb(showGaps)}>Gaps</button>
+          {tool !== 'none' && (
+            <span style={{ fontSize: 11, color: C.accent }}>
+              {tool === 'erase' ? 'Toca una línea para borrarla'
+                : tool === 'ray' ? (pendingCount === 0 ? 'Toca el punto de inicio' : 'Toca el segundo punto: el rayo sigue hacia la derecha')
+                : pendingCount === 0 ? 'Toca el primer punto de la línea'
+                : pendingCount === 1 ? 'Toca el segundo punto de la línea'
+                : 'Toca un punto del lado opuesto para fijar el ancho del canal'}
+            </span>
+          )}
         </div>
 
         {!ticker && (
