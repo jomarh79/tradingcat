@@ -12,10 +12,10 @@ import type {
 } from 'lightweight-charts'
 import type { CanvasRenderingTarget2D } from 'fancy-canvas'
 
-export type Tool = 'none' | 'ray' | 'channel' | 'triangle' | 'hs' | 'fib' | 'measure' | 'erase'
+export type Tool = 'none' | 'ray' | 'channel' | 'iso' | 'rect' | 'wedgeBull' | 'wedgeBear' | 'hs' | 'fib' | 'measure' | 'erase'
 
 // Cuántos puntos se tocan para terminar cada dibujo
-export const POINTS_NEEDED: Record<'ray' | 'channel' | 'triangle' | 'hs' | 'fib', number> = { ray: 2, channel: 3, triangle: 3, hs: 5, fib: 2 }
+export const POINTS_NEEDED: Record<'ray' | 'channel' | 'iso' | 'rect' | 'wedgeBull' | 'wedgeBear' | 'hs' | 'fib', number> = { ray: 2, channel: 3, iso: 3, rect: 3, wedgeBull: 4, wedgeBear: 4, hs: 5, fib: 2 }
 
 // Un punto del dibujo: la vela (tiempo) y el precio donde se tocó
 export type Anchor = { time: Time; price: number }
@@ -23,7 +23,9 @@ export type Anchor = { time: Time; price: number }
 export type Drawing =
   | { id: string; kind: 'ray'; p1: Anchor; p2: Anchor }
   | { id: string; kind: 'channel'; p1: Anchor; p2: Anchor; p3: Anchor }
-  | { id: string; kind: 'triangle'; p1: Anchor; p2: Anchor; p3: Anchor }
+  | { id: string; kind: 'triangle'; p1: Anchor; p2: Anchor; p3: Anchor; label?: string }
+  // Cuña: dos líneas de tendencia (p1-p2 y p3-p4) que convergen. bull = alcista (cae y rompe hacia arriba)
+  | { id: string; kind: 'wedge'; p1: Anchor; p2: Anchor; p3: Anchor; p4: Anchor; bull: boolean }
   // Hombro izquierdo, valle, cabeza, valle, hombro derecho
   | { id: string; kind: 'hs'; pts: Anchor[] }
   // Retroceso de Fibonacci: 0 en el 2.º punto, 1 en el 1.er punto
@@ -50,6 +52,29 @@ export function timeToMs(t: Time): number {
   if (typeof t === 'number') return t * 1000
   if (typeof t === 'string') return Date.parse(t.split('T')[0].split(' ')[0] + 'T00:00:00Z')
   return Date.UTC(t.year, t.month - 1, t.day)
+}
+
+export type DrawTool = keyof typeof POINTS_NEEDED
+
+// Convierte los puntos tocados en el dibujo final (también sirve para la vista previa)
+export function buildDrawing(t: DrawTool, pts: Anchor[], id = ''): Drawing | null {
+  if (pts.length < POINTS_NEEDED[t]) return null
+  const [a, b, c, d] = pts
+  switch (t) {
+    case 'ray': return { id, kind: 'ray', p1: a, p2: b }
+    case 'channel': return { id, kind: 'channel', p1: a, p2: b, p3: c }
+    case 'fib': return { id, kind: 'fib', p1: a, p2: b }
+    case 'hs': return { id, kind: 'hs', pts: pts.slice(0, 5) }
+    // Isósceles: base vertical (1.º y 2.º toque) y vértice a la derecha, justo a la mitad de la base
+    case 'iso': return { id, kind: 'triangle', label: 'Isósceles', p1: a, p2: { time: a.time, price: b.price }, p3: { time: c.time, price: (a.price + b.price) / 2 } }
+    // Rectángulo: cateto vertical (1.º y 2.º toque) y cateto horizontal; el 3.er toque decide si es plano arriba o abajo
+    case 'rect': {
+      const flat = Math.abs(c.price - a.price) <= Math.abs(c.price - b.price) ? a.price : b.price
+      return { id, kind: 'triangle', label: 'Rectángulo', p1: a, p2: { time: a.time, price: b.price }, p3: { time: c.time, price: flat } }
+    }
+    case 'wedgeBull': return { id, kind: 'wedge', bull: true, p1: a, p2: b, p3: c, p4: d }
+    case 'wedgeBear': return { id, kind: 'wedge', bull: false, p1: a, p2: b, p3: c, p4: d }
+  }
 }
 
 /* ─────────────────────────────────────────────────────────────
@@ -177,6 +202,11 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       if (ln.par) dist = Math.min(dist, distToRay(x, y, ln.par))
       return dist
     }
+    if (d.kind === 'wedge') {
+      const q = this._poly([d.p1, d.p2, d.p3, d.p4])
+      if (!q) return null
+      return Math.min(distToSeg(x, y, q[0], q[1]), distToSeg(x, y, q[2], q[3]))
+    }
     if (d.kind === 'fib') {
       const a = this._xy(d.p1)
       const b = this._xy(d.p2)
@@ -280,24 +310,14 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       // 3) Vista previa mientras se colocan los puntos (la línea sigue al cursor)
       if (this.pending.length > 0 && this.preview && this.pendingTool !== 'none' && this.pendingTool !== 'erase' && this.pendingTool !== 'measure') {
         const pts = [...this.pending, this.preview]
-        const t = this.pendingTool
-        if (t === 'ray') this._paintDrawing(ctx, { id: '', kind: 'ray', p1: pts[0], p2: pts[1] }, 0.6)
-        else if (t === 'channel') {
-          if (pts.length === 2) this._paintDrawing(ctx, { id: '', kind: 'ray', p1: pts[0], p2: pts[1] }, 0.6, CHANNEL_COLOR)
-          else this._paintDrawing(ctx, { id: '', kind: 'channel', p1: pts[0], p2: pts[1], p3: pts[2] }, 0.6)
-        } else if (t === 'triangle') {
-          if (pts.length === 2) this._paintPolyline(ctx, pts, TRIANGLE_COLOR, 0.6)
-          else this._paintDrawing(ctx, { id: '', kind: 'triangle', p1: pts[0], p2: pts[1], p3: pts[2] }, 0.6)
-        } else if (t === 'fib') {
-          this._paintDrawing(ctx, { id: '', kind: 'fib', p1: pts[0], p2: pts[1] }, 0.6)
-        } else if (t === 'hs') {
-          if (pts.length >= 5) this._paintDrawing(ctx, { id: '', kind: 'hs', pts: pts.slice(0, 5) }, 0.6)
-          else this._paintPolyline(ctx, pts, HS_COLOR, 0.6)
-        }
+        const t = this.pendingTool as DrawTool
+        const full = buildDrawing(t, pts)
+        if (full) this._paintDrawing(ctx, full, 0.6)
+        else this._paintPolyline(ctx, pts, t === 'hs' ? HS_COLOR : t === 'channel' ? CHANNEL_COLOR : t === 'ray' ? RAY_COLOR : TRIANGLE_COLOR, 0.6)
       }
 
       // 3b) Puntos ya tocados: círculos numerados (en H-C-H también dice qué es cada uno)
-      if (this.pending.length > 0 && (this.pendingTool === 'hs' || this.pendingTool === 'fib' || this.pendingTool === 'triangle' || this.pendingTool === 'channel' || this.pendingTool === 'ray')) {
+      if (this.pending.length > 0 && (this.pendingTool !== 'none' && this.pendingTool !== 'erase' && this.pendingTool !== 'measure')) {
         const roles = this.pendingTool === 'hs' ? ['Hombro izq.', 'Valle', 'Cabeza', 'Valle', 'Hombro der.'] : []
         this.pending.forEach((a, i) => {
           const q = this._xy(a)
@@ -364,6 +384,32 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       ctx.restore()
       return
     }
+    if (d.kind === 'wedge') {
+      const q = this._poly([d.p1, d.p2, d.p3, d.p4])
+      if (!q) return
+      const col = d.bull ? '#22c55e' : '#f43f5e'
+      const [a1, a2] = q[0].x <= q[1].x ? [q[0], q[1]] : [q[1], q[0]]
+      const [b1, b2] = q[2].x <= q[3].x ? [q[2], q[3]] : [q[3], q[2]]
+      ctx.save()
+      ctx.globalAlpha = alpha * 0.14
+      ctx.fillStyle = col
+      ctx.beginPath()
+      ctx.moveTo(a1.x, a1.y); ctx.lineTo(a2.x, a2.y); ctx.lineTo(b2.x, b2.y); ctx.lineTo(b1.x, b1.y)
+      ctx.closePath(); ctx.fill()
+      ctx.globalAlpha = alpha
+      ctx.strokeStyle = col
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.moveTo(a1.x, a1.y); ctx.lineTo(a2.x, a2.y)
+      ctx.moveTo(b1.x, b1.y); ctx.lineTo(b2.x, b2.y)
+      ctx.stroke()
+      ctx.fillStyle = col
+      ctx.font = 'bold 10px sans-serif'
+      ctx.textAlign = 'center'
+      ctx.fillText(d.bull ? 'Cuña alcista' : 'Cuña bajista', (a1.x + a2.x + b1.x + b2.x) / 4, Math.min(a1.y, a2.y, b1.y, b2.y) - 8)
+      ctx.restore()
+      return
+    }
     if (d.kind === 'triangle') {
       const pts = this._poly([d.p1, d.p2, d.p3])
       if (!pts) return
@@ -380,6 +426,12 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       ctx.strokeStyle = TRIANGLE_COLOR
       ctx.lineWidth = 2
       ctx.stroke()
+      if (d.label) {
+        ctx.fillStyle = TRIANGLE_COLOR
+        ctx.font = 'bold 10px sans-serif'
+        ctx.textAlign = 'center'
+        ctx.fillText(d.label, (pts[0].x + pts[1].x + pts[2].x) / 3, Math.min(pts[0].y, pts[1].y, pts[2].y) - 8)
+      }
       ctx.restore()
       return
     }

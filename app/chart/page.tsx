@@ -18,7 +18,7 @@ import { buildProjection } from '@/lib/projection'
 import DividendsChart from '../components/DividendsChart'
 import DividendYieldChart from '../components/DividendYieldChart'
 import { RibbonSeries } from '@/lib/ribbonSeriesPlugin'
-import { DrawingsPrimitive, detectGaps, timeToMs, POINTS_NEEDED, type Drawing, type Anchor, type Tool } from '@/lib/chartDrawings'
+import { DrawingsPrimitive, detectGaps, timeToMs, POINTS_NEEDED, buildDrawing, type Drawing, type Anchor, type Tool } from '@/lib/chartDrawings'
 
 import { authedFetch } from "@/lib/authed-fetch";
 
@@ -932,12 +932,8 @@ const projection = useMemo(() => {
       pendingRef.current = []
       setPendingCount(0)
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
-      const d: Drawing =
-        t === 'ray' ? { id, kind: 'ray', p1: next[0], p2: next[1] }
-        : t === 'channel' ? { id, kind: 'channel', p1: next[0], p2: next[1], p3: next[2] }
-        : t === 'triangle' ? { id, kind: 'triangle', p1: next[0], p2: next[1], p3: next[2] }
-        : t === 'fib' ? { id, kind: 'fib', p1: next[0], p2: next[1] }
-        : { id, kind: 'hs', pts: next }
+      const d = buildDrawing(t, next, id)
+      if (!d) return
       setDrawings(prev => [...prev, d])
       setTool('none')
     }
@@ -1405,7 +1401,10 @@ useEffect(() => {
             <>
               <button onClick={() => setTool(t => (t === 'ray' ? 'none' : 'ray'))} style={fb(tool === 'ray')}>Rayo</button>
               <button onClick={() => setTool(t => (t === 'channel' ? 'none' : 'channel'))} style={fb(tool === 'channel')}>Canal paralelo</button>
-              <button onClick={() => setTool(t => (t === 'triangle' ? 'none' : 'triangle'))} style={fb(tool === 'triangle')}>Triángulo</button>
+              <button onClick={() => setTool(t => (t === 'iso' ? 'none' : 'iso'))} style={fb(tool === 'iso')}>Isósceles</button>
+              <button onClick={() => setTool(t => (t === 'rect' ? 'none' : 'rect'))} style={fb(tool === 'rect')}>Rectángulo</button>
+              <button onClick={() => setTool(t => (t === 'wedgeBull' ? 'none' : 'wedgeBull'))} style={fb(tool === 'wedgeBull')}>Cuña alcista</button>
+              <button onClick={() => setTool(t => (t === 'wedgeBear' ? 'none' : 'wedgeBear'))} style={fb(tool === 'wedgeBear')}>Cuña bajista</button>
               <button onClick={() => setTool(t => (t === 'hs' ? 'none' : 'hs'))} style={fb(tool === 'hs')}>H-C-H</button>
               <button onClick={() => setTool(t => (t === 'fib' ? 'none' : 'fib'))} style={fb(tool === 'fib')}>Fibonacci</button>
               <button onClick={() => setTool(t => (t === 'measure' ? 'none' : 'measure'))} style={fb(tool === 'measure')}>Medir</button>
@@ -1416,7 +1415,9 @@ useEffect(() => {
             <span style={{ fontSize: 11, color: C.accent }}>
               {tool === 'erase' ? 'Toca una línea para borrarla'
                 : tool === 'measure' ? (pendingCount === 0 ? 'Toca el punto de inicio' : 'Mantén presionado el 2.º punto para ver la medida (al soltar desaparece)')
-                : tool === 'triangle' ? `Toca el vértice ${pendingCount + 1} de 3`
+                : tool === 'iso' ? ['Toca la parte de arriba de la base', 'Toca la parte de abajo de la base', 'Toca hacia dónde apunta el vértice (a la derecha)'][pendingCount]
+                : tool === 'rect' ? ['Toca el extremo de arriba del cateto vertical', 'Toca el extremo de abajo del cateto vertical', 'Toca hasta dónde llega el cateto horizontal (arriba o abajo)'][pendingCount]
+                : tool === 'wedgeBull' || tool === 'wedgeBear' ? ['Línea 1: toca el inicio', 'Línea 1: toca el final', 'Línea 2: toca el inicio', 'Línea 2: toca el final'][pendingCount]
                 : tool === 'hs' ? ['Toca el hombro izquierdo', 'Toca el valle izquierdo (entre hombro y cabeza)', 'Toca la cabeza', 'Toca el valle derecho', 'Toca el hombro derecho'][pendingCount]
                 : tool === 'ray' ? (pendingCount === 0 ? 'Toca el punto de inicio' : 'Toca el segundo punto: el rayo sigue hacia la derecha')
                 : tool === 'fib' ? (pendingCount === 0 ? 'Toca el inicio del movimiento (un máximo o mínimo)' : 'Toca el final del movimiento')
