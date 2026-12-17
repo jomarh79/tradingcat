@@ -5,85 +5,190 @@ import { webullConfigurado, webullGet } from "../webull/webull-get";
 
 export const dynamic = "force-dynamic";
 
-// Mayores caídas del día entre empresas de alta capitalización (lista fija).
-// Webull primero (varios símbolos por llamada); Finnhub solo para los que Webull no traiga.
+// Alimenta la página de inicio: fechas de informe (earnings) y de dividendos de los tickers abiertos (Webull primero,
+// Finnhub de respaldo para earnings) y las noticias recientes (Finnhub).
 
-const LARGE_CAPS = [
-  "AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "AVGO", "TSLA", "LLY", "JPM",
-  "V", "WMT", "XOM", "UNH", "MA", "ORCL", "COST", "HD", "PG", "JNJ",
-  "NFLX", "BAC", "ABBV", "CRM", "CVX", "KO", "MRK", "AMD", "PEP", "TMO",
-  "ADBE", "WFC", "CSCO", "MCD", "ACN", "LIN", "ABT", "IBM", "GE", "DIS",
-  "INTU", "QCOM", "TXN", "CAT", "AMGN", "VZ", "PM", "ISRG", "NOW", "UBER",
-  "BKNG", "AXP", "GS", "PLTR", "ARM", "SHOP",
-];
-const BATCH = 20;
-const TTL_MS = 5 * 60 * 1000;
-const TOP = 6;
-
-type Row = { symbol: string; price: number | null; change: number };
-let cache: { expires: number; rows: Row[]; source: string } | null = null;
-let inflight: Promise<{ rows: Row[]; source: string }> | null = null;
+const SYMBOL_RE = /^[A-Z0-9][A-Z0-9.\-]{0,11}$/;
+const MAX_SYMBOLS = 40;
+const CAL_TTL_MS = 6 * 60 * 60 * 1000; // el calendario casi no cambia
+const NEWS_TTL_MS = 10 * 60 * 1000;
+const NEWS_DAYS = 4;
+const NEWS_PER_SYMBOL = 8;
+const FETCH_TIMEOUT_MS = 10_000;
+const CONCURRENCY = 3; // Webull permite ~60 por minuto
+const TR_CONCURRENCY = 6;
 
 const finnhubKey = () => process.env.FINNHUB_API_KEY || process.env.NEXT_PUBLIC_FINNHUB_KEY;
 
-async function fromWebull(): Promise<Map<string, Row>> {
-  const out = new Map<string, Row>();
-  if (!webullConfigurado()) return out;
-  const auth = await getWebullAccessToken();
-  if (auth.status !== "NORMAL") return out;
-  for (let i = 0; i < LARGE_CAPS.length; i += BATCH) {
-    const symbols = LARGE_CAPS.slice(i, i + BATCH).join(",");
-    try {
-      const data = await webullGet(
-        "/openapi/market-data/stock/snapshot",
-        { symbols, category: "US_STOCK", extend_hour_required: "false", overnight_required: "false" },
-        auth.token
-      );
-      for (const s of Array.isArray(data) ? data : []) {
-        const sym = String(s?.symbol ?? "").toUpperCase();
-        const ratio = parseFloat(s?.change_ratio);
-        const last = parseFloat(s?.price);
-        const prev = parseFloat(s?.pre_close);
-        if (!sym || !Number.isFinite(ratio)) continue;
-        out.set(sym, { symbol: sym, price: last > 0 ? last : prev > 0 ? prev : null, change: ratio * 100 });
-      }
-    } catch { /* este lote falló: lo que falte se pide a Finnhub */ }
+const num = (v: any): number | null => {
+  if (v == null || v === "") return null;
+  const n = typeof v === "number" ? v : parseFloat(v);
+  return Number.isFinite(n) ? n : null;
+};
+const day = (v: any): string | null => {
+  const s = String(v ?? "").trim();
+  return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null;
+};
+const isoDay = (offsetDays: number) => new Date(Date.now() + offsetDays * 86400000).toISOString().slice(0, 10);
+
+type Entry<T> = { expires: number; data: T };
+const calCache = new Map<string, Entry<CalEntry>>();
+const newsCache = new Map<string, Entry<NewsItem[]>>();
+
+type EarningsEv = { date: string; epsEst: number | null; revEst: number | null; fiscalYear: number | null; fiscalPeriod: number | null };
+type DividendEv = { exDate: string; payDate: string | null; amount: number | null };
+type CalEntry = { earnings: EarningsEv[]; dividends: DividendEv[] };
+type NewsItem = { id: string; symbol: string; headline: string; summary: string; source: string; url: string; datetime: number };
+type Tr = { h: string; s: string };
+const trCache = new Map<string, Tr>();
+const urlCache = new Map<string, string>();
+
+async function finnhubGet(path: string, params: Record<string, string>, key: string): Promise<any> {
+  const res = await fetch(`https://finnhub.io/api/v1${path}?${new URLSearchParams(params)}`, {
+    headers: { "X-Finnhub-Token": key },
+    cache: "no-store",
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  });
+  if (!res.ok) throw new Error(`Finnhub ${path} ${res.status}`);
+  return res.json();
+}
+
+// Solo se guardan eventos cercanos (de hace 3 días a 10 días adelante); el filtro fino de 5 días lo hace la página
+function nearby<T extends { date: string }>(rows: T[]): T[] {
+  const from = isoDay(-3), to = isoDay(10);
+  return rows.filter((r) => r.date >= from && r.date <= to).sort((a, b) => (a.date < b.date ? -1 : 1));
+}
+
+async function loadCalendar(symbol: string, token: string | null): Promise<{ data: CalEntry; ok: boolean }> {
+  let earnings: EarningsEv[] = [];
+  let dividends: DividendEv[] = [];
+  let ok = false;
+  let hasFutureEarnings = false;
+
+  if (token) {
+    const [e, d] = await Promise.allSettled([
+      webullGet("/market-data/fundamentals/earnings-calendars/list", { symbol, category: "US_STOCK" }, token),
+      webullGet("/market-data/fundamentals/dividend-calendars/list", { symbol, category: "US_STOCK" }, token),
+    ]);
+    if (e.status === "fulfilled" || d.status === "fulfilled") ok = true;
+    if (e.status === "fulfilled" && Array.isArray(e.value)) {
+      const all = e.value
+        .map((r: any) => ({
+          date: day(r?.expected_publish_date),
+          epsEst: num(r?.eps_est),
+          revEst: num(r?.rev_est),
+          fiscalYear: num(r?.fiscal_year),
+          fiscalPeriod: num(r?.fiscal_period),
+        }))
+        .filter((r): r is EarningsEv => !!r.date);
+      hasFutureEarnings = all.some((r) => r.date >= isoDay(-1));
+      earnings = nearby(all);
+    }
+    if (d.status === "fulfilled" && Array.isArray(d.value)) {
+      const all = d.value
+        .map((r: any) => ({ date: day(r?.ex_div_date), payDate: day(r?.pay_date), amount: num(r?.amount) }))
+        .filter((r: any): r is { date: string; payDate: string | null; amount: number | null } => !!r.date);
+      // Se conserva desde que falta poco para el ex-dividendo hasta que pasa el día de pago
+      const from = isoDay(-3), to = isoDay(10);
+      dividends = all
+        .filter((r) => r.date <= to && (r.payDate ?? r.date) >= from)
+        .sort((a, b) => (a.date < b.date ? -1 : 1))
+        .map((r) => ({ exDate: r.date, payDate: r.payDate, amount: r.amount }));
+    }
   }
+
+  // Respaldo: si Webull no trae ninguna fecha futura de earnings, se pregunta a Finnhub
+  const key = finnhubKey();
+  if (!hasFutureEarnings && key) {
+    try {
+      const j = await finnhubGet("/calendar/earnings", { symbol, from: isoDay(-1), to: isoDay(120) }, key);
+      const rows = Array.isArray(j?.earningsCalendar) ? j.earningsCalendar : [];
+      const fh = rows
+        .map((r: any) => ({ date: day(r?.date), epsEst: num(r?.epsEstimate), revEst: num(r?.revenueEstimate), fiscalYear: num(r?.year), fiscalPeriod: num(r?.quarter) }))
+        .filter((r: any): r is EarningsEv => !!r.date);
+      earnings = nearby([...earnings, ...fh]);
+      ok = true;
+    } catch { /* se queda con lo de Webull */ }
+  }
+  return { data: { earnings, dividends }, ok };
+}
+
+async function loadNews(symbol: string, key: string): Promise<NewsItem[]> {
+  const j = await finnhubGet("/company-news", { symbol, from: isoDay(-NEWS_DAYS), to: isoDay(1) }, key);
+  if (!Array.isArray(j)) return [];
+  return j
+    .filter((n: any) => n?.headline && n?.url && n?.datetime)
+    .sort((a: any, b: any) => b.datetime - a.datetime)
+    .slice(0, NEWS_PER_SYMBOL)
+    .map((n: any) => ({
+      id: String(n.id ?? n.url),
+      symbol,
+      headline: String(n.headline),
+      summary: String(n.summary || "").slice(0, 280),
+      source: String(n.source || ""),
+      url: String(n.url),
+      datetime: Number(n.datetime),
+    }));
+}
+
+// ── Traducción al español (endpoint gratuito de Google, no oficial: si falla se deja el inglés) ──
+async function translate(text: string): Promise<string> {
+  if (!text.trim()) return text;
+  try {
+    const res = await fetch(
+      `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=es&dt=t&q=${encodeURIComponent(text.slice(0, 1500))}`,
+      { cache: "no-store", signal: AbortSignal.timeout(6000) }
+    );
+    if (!res.ok) return text;
+    const data = await res.json();
+    if (Array.isArray(data) && Array.isArray(data[0])) {
+      const out = data[0].map((x: any) => x?.[0] ?? "").join("");
+      return out || text;
+    }
+  } catch { /* se queda en inglés */ }
+  return text;
+}
+
+// Finnhub entrega enlaces propios que redirigen a la nota; se resuelve el destino real para poder traducir la página
+async function resolveUrl(url: string): Promise<string> {
+  const hit = urlCache.get(url);
+  if (hit) return hit;
+  let out = url;
+  try {
+    if (new URL(url).hostname.endsWith("finnhub.io")) {
+      const res = await fetch(url, { redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(4000) });
+      const loc = res.headers.get("location");
+      if (loc && /^https?:\/\//.test(loc)) out = loc;
+    }
+  } catch { /* se queda con el enlace original */ }
+  urlCache.set(url, out);
+  while (urlCache.size > 600) urlCache.delete(urlCache.keys().next().value as string);
   return out;
 }
 
-async function fromFinnhub(missing: string[], into: Map<string, Row>): Promise<void> {
-  const key = finnhubKey();
-  if (!key || !missing.length) return;
-  let idx = 0;
-  await Promise.all(
-    Array.from({ length: 4 }, async () => {
-      while (idx < missing.length) {
-        const sym = missing[idx++];
-        try {
-          const res = await fetch(`https://finnhub.io/api/v1/quote?symbol=${sym}`, {
-            headers: { "X-Finnhub-Token": key },
-            cache: "no-store",
-            signal: AbortSignal.timeout(8000),
-          });
-          if (!res.ok) continue;
-          const q = await res.json();
-          if (typeof q?.dp === "number" && q.c > 0) into.set(sym, { symbol: sym, price: q.c, change: q.dp });
-        } catch { /* se omite */ }
-      }
-    })
-  );
+// Enlace que abre la nota ya traducida (proxy de traducción de Google)
+function translatedLink(url: string): string {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.replace(/-/g, "--").replace(/\./g, "-");
+    const sp = new URLSearchParams(u.search);
+    sp.set("_x_tr_sl", "auto");
+    sp.set("_x_tr_tl", "es");
+    sp.set("_x_tr_hl", "es");
+    return `https://${host}.translate.goog${u.pathname}?${sp}`;
+  } catch {
+    return url;
+  }
 }
 
-async function compute(): Promise<{ rows: Row[]; source: string }> {
-  const all = await fromWebull();
-  const webullCount = all.size;
-  const missing = LARGE_CAPS.filter((s) => !all.has(s));
-  // Solo se recurre a Finnhub si Webull trajo poco; con unos pocos faltantes no vale la pena gastar llamadas
-  if (missing.length && missing.length <= 25) await fromFinnhub(missing, all);
-  else if (webullCount === 0) await fromFinnhub(LARGE_CAPS.slice(0, 25), all);
-  const rows = Array.from(all.values()).filter((r) => r.change < 0).sort((a, b) => a.change - b.change).slice(0, TOP);
-  return { rows, source: webullCount > 0 ? "Webull" : "Finnhub" };
+// Procesa la lista con pocas peticiones a la vez
+async function pool<T>(items: string[], worker: (s: string) => Promise<T>, concurrency = CONCURRENCY): Promise<void> {
+  let i = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+      while (i < items.length) await worker(items[i++]).catch(() => undefined);
+    })
+  );
 }
 
 export async function GET(request: NextRequest) {
@@ -91,13 +196,77 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: false, error: "No autorizado" }, { status: 401 });
   }
   try {
-    if (cache && cache.expires > Date.now()) return NextResponse.json({ success: true, rows: cache.rows, source: cache.source });
-    if (!inflight) {
-      inflight = compute().finally(() => { inflight = null; });
+    const raw = (request.nextUrl.searchParams.get("symbols") || "").toUpperCase().split(",").map((s) => s.trim());
+    const symbols = Array.from(new Set(raw.filter((s) => SYMBOL_RE.test(s)))).slice(0, MAX_SYMBOLS);
+    if (!symbols.length) return NextResponse.json({ success: true, calendar: {}, news: [], warnings: [] });
+
+    const warnings: string[] = [];
+    const calendar: Record<string, CalEntry> = {};
+
+    // ── Calendario ──
+    const pending = symbols.filter((s) => {
+      const hit = calCache.get(s);
+      if (hit && hit.expires > Date.now()) { calendar[s] = hit.data; return false; }
+      return true;
+    });
+    if (pending.length) {
+      let token: string | null = null;
+      if (webullConfigurado()) {
+        const auth = await getWebullAccessToken();
+        if (auth.status === "NORMAL") token = auth.token;
+        else warnings.push(`Webull no está listo (${auth.status}): fechas tomadas de Finnhub si fue posible`);
+      } else {
+        warnings.push("Faltan las variables de Webull");
+      }
+      await pool(pending, async (s) => {
+        const { data, ok } = await loadCalendar(s, token);
+        calendar[s] = data;
+        if (ok) calCache.set(s, { expires: Date.now() + CAL_TTL_MS, data });
+      });
     }
-    const r = await inflight;
-    if (r.rows.length) cache = { expires: Date.now() + TTL_MS, ...r };
-    return NextResponse.json({ success: true, rows: r.rows, source: r.source });
+
+    // ── Noticias ──
+    const key = finnhubKey();
+    const byUrl = new Map<string, NewsItem & { symbols: string[] }>();
+    if (!key) {
+      warnings.push("Falta la clave de Finnhub: sin noticias");
+    } else {
+      await pool(symbols, async (s) => {
+        let items: NewsItem[];
+        const hit = newsCache.get(s);
+        if (hit && hit.expires > Date.now()) items = hit.data;
+        else {
+          items = await loadNews(s, key);
+          newsCache.set(s, { expires: Date.now() + NEWS_TTL_MS, data: items });
+        }
+        for (const n of items) {
+          const prev = byUrl.get(n.url);
+          if (prev) { if (!prev.symbols.includes(s)) prev.symbols.push(s); }
+          else byUrl.set(n.url, { ...n, symbols: [s] });
+        }
+      });
+    }
+    const merged = Array.from(byUrl.values()).sort((a, b) => b.datetime - a.datetime).slice(0, 60);
+    const news: any[] = [];
+    const slots = merged.map((_, i) => String(i));
+    await pool(slots, async (k) => {
+      const n = merged[Number(k)];
+      let tr = trCache.get(n.url);
+      if (!tr) {
+        const [h, s2] = await Promise.all([translate(n.headline), translate(n.summary)]);
+        tr = { h, s: s2 };
+        trCache.set(n.url, tr);
+        while (trCache.size > 800) trCache.delete(trCache.keys().next().value as string);
+      }
+      const original = await resolveUrl(n.url);
+      news[Number(k)] = {
+        id: n.id, symbols: n.symbols, source: n.source, datetime: n.datetime,
+        headline: tr.h, headlineEn: n.headline, summary: tr.s,
+        url: original, link: translatedLink(original),
+      };
+    }, TR_CONCURRENCY);
+
+    return NextResponse.json({ success: true, calendar, news: news.filter(Boolean), warnings });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err?.message ?? String(err) }, { status: 500 });
   }
