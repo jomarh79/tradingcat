@@ -69,7 +69,8 @@ export function buildDrawing(t: DrawTool, pts: Anchor[], id = ''): Drawing | nul
     // Cuña: dos líneas de tendencia. Si suben (cuña ascendente) es bajista; si bajan (cuña descendente) es alcista.
     case 'wedge': {
       const slope = (u: Anchor, v: Anchor) => (timeToMs(v.time) >= timeToMs(u.time) ? v.price - u.price : u.price - v.price)
-      return { id, kind: 'wedge', bull: slope(a, b) + slope(c, d) < 0, p1: a, p2: b, p3: c, p4: d }
+      // Orden de toques: 1 y 3 forman una línea; 2 y 4 forman la otra
+      return { id, kind: 'wedge', bull: slope(a, c) + slope(b, d) < 0, p1: a, p2: c, p3: b, p4: d }
     }
   }
 }
@@ -371,7 +372,11 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         const t = this.pendingTool as DrawTool
         const full = buildDrawing(t, pts)
         if (full) this._paintDrawing(ctx, full, 0.6)
-        else this._paintPolyline(ctx, pts, t === 'hs' ? HS_COLOR : t === 'channel' ? CHANNEL_COLOR : t === 'ray' ? RAY_COLOR : t === 'wedge' ? WEDGE_COLOR : TRIANGLE_COLOR, 0.6)
+        else if (t === 'wedge') {
+          this._paintPolyline(ctx, [pts[0], pts[1]], WEDGE_COLOR, 0.6)
+          if (pts.length >= 3) this._paintPolyline(ctx, [pts[0], pts[2]], WEDGE_COLOR, 0.6)
+        }
+        else this._paintPolyline(ctx, pts, t === 'hs' ? HS_COLOR : t === 'channel' ? CHANNEL_COLOR : t === 'ray' ? RAY_COLOR : TRIANGLE_COLOR, 0.6)
       }
 
       // 3b) Puntos ya tocados: círculos numerados (en H-C-H también dice qué es cada uno)
