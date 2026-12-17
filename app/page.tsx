@@ -1,104 +1,366 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getWebullAccessToken } from "@/lib/webull-auth";
-import { isOwnerRequest } from "@/lib/api-auth";
-import { webullConfigurado, webullGet } from "../webull/webull-get";
+'use client'
 
-export const dynamic = "force-dynamic";
+import { useEffect, useMemo, useState, useCallback } from 'react'
+import { supabase } from '@/lib/supabase'
+import { authedFetch } from '@/lib/authed-fetch'
+import { useIsMobile } from '@/lib/useIsMobile'
+import AppShell from './AppShell'
+import { CalendarClock, Coins, Newspaper, RefreshCw, ExternalLink, TrendingDown } from 'lucide-react'
 
-// Mayores caídas del día entre empresas de alta capitalización (lista fija).
-// Webull primero (varios símbolos por llamada); Finnhub solo para los que Webull no traiga.
+const C = { accent: '#00bfff', success: '#22c55e', danger: '#f43f5e', warning: '#eab308', card: '#080808', border: '#1a1a1a' }
 
-const LARGE_CAPS = [
-  "AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "AVGO", "TSLA", "LLY", "JPM",
-  "V", "WMT", "XOM", "UNH", "MA", "ORCL", "COST", "HD", "PG", "JNJ",
-  "NFLX", "BAC", "ABBV", "CRM", "CVX", "KO", "MRK", "AMD", "PEP", "TMO",
-  "ADBE", "WFC", "CSCO", "MCD", "ACN", "LIN", "ABT", "IBM", "GE", "DIS",
-  "INTU", "QCOM", "TXN", "CAT", "AMGN", "VZ", "PM", "ISRG", "NOW", "UBER",
-  "BKNG", "AXP", "GS", "PLTR", "ARM", "SHOP",
-];
-const BATCH = 20;
-const TTL_MS = 5 * 60 * 1000;
-const TOP = 6;
+// Ventana de aparición: desde 5 días antes de la fecha hasta 1 día después
+const DAYS_BEFORE = 5
+const DAYS_AFTER = 1
 
-type Row = { symbol: string; price: number | null; change: number };
-let cache: { expires: number; rows: Row[]; source: string } | null = null;
-let inflight: Promise<{ rows: Row[]; source: string }> | null = null;
+type EarningsEv = { date: string; epsEst: number | null; revEst: number | null; fiscalYear: number | null; fiscalPeriod: number | null }
+type DividendEv = { exDate: string; payDate: string | null; amount: number | null }
+type Cal = { earnings: EarningsEv[]; dividends: DividendEv[] }
+type Mover = { symbol: string; price: number | null; change: number }
+type News = { id: string; symbols: string[]; headline: string; headlineEn: string; summary: string; source: string; url: string; link: string; datetime: number }
 
-const finnhubKey = () => process.env.FINNHUB_API_KEY || process.env.NEXT_PUBLIC_FINNHUB_KEY;
+// 'yyyy-MM-dd' → días que faltan desde hoy (negativo = ya pasó). Se compara en fecha local, sin horas.
+function daysFromToday(iso: string): number {
+  const [y, m, d] = iso.split('-').map(Number)
+  const t = new Date()
+  const today = Date.UTC(t.getFullYear(), t.getMonth(), t.getDate())
+  return Math.round((Date.UTC(y, m - 1, d) - today) / 86400000)
+}
+const inWindow = (n: number) => n <= DAYS_BEFORE && n >= -DAYS_AFTER
 
-async function fromWebull(): Promise<Map<string, Row>> {
-  const out = new Map<string, Row>();
-  if (!webullConfigurado()) return out;
-  const auth = await getWebullAccessToken();
-  if (auth.status !== "NORMAL") return out;
-  for (let i = 0; i < LARGE_CAPS.length; i += BATCH) {
-    const symbols = LARGE_CAPS.slice(i, i + BATCH).join(",");
-    try {
-      const data = await webullGet(
-        "/openapi/market-data/stock/snapshot",
-        { symbols, category: "US_STOCK", extend_hour_required: "false", overnight_required: "false" },
-        auth.token
-      );
-      for (const s of Array.isArray(data) ? data : []) {
-        const sym = String(s?.symbol ?? "").toUpperCase();
-        const ratio = parseFloat(s?.change_ratio);
-        const last = parseFloat(s?.price);
-        const prev = parseFloat(s?.pre_close);
-        if (!sym || !Number.isFinite(ratio)) continue;
-        out.set(sym, { symbol: sym, price: last > 0 ? last : prev > 0 ? prev : null, change: ratio * 100 });
+function whenLabel(n: number): { text: string; color: string } {
+  if (n === 0) return { text: 'HOY', color: C.warning }
+  if (n === 1) return { text: 'MAÑANA', color: C.accent }
+  if (n === -1) return { text: 'AYER', color: '#777' }
+  return { text: `EN ${n} DÍAS`, color: C.accent }
+}
+
+const fmtDate = (iso: string) =>
+  new Date(iso + 'T00:00:00').toLocaleDateString('es-MX', { weekday: 'short', day: '2-digit', month: 'short' })
+
+const fmtMoneyShort = (v: number) => {
+  const a = Math.abs(v)
+  if (a >= 1e9) return `$${(v / 1e9).toFixed(2)}B`
+  if (a >= 1e6) return `$${(v / 1e6).toFixed(1)}M`
+  return `$${v.toFixed(0)}`
+}
+
+const timeAgo = (unixSec: number) => {
+  const min = Math.max(0, Math.round((Date.now() / 1000 - unixSec) / 60))
+  if (min < 60) return `hace ${Math.max(1, min)} min`
+  const h = Math.round(min / 60)
+  if (h < 24) return `hace ${h} h`
+  return `hace ${Math.round(h / 24)} d`
+}
+
+export default function HomePage() {
+  const isMobile = useIsMobile()
+  const [tickers, setTickers] = useState<string[] | null>(null)
+  const [cal, setCal] = useState<Record<string, Cal>>({})
+  const [news, setNews] = useState<News[]>([])
+  const [warnings, setWarnings] = useState<string[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [movers, setMovers] = useState<Mover[]>([])
+  const [moversSource, setMoversSource] = useState('')
+  const [moversLoading, setMoversLoading] = useState(true)
+  const [query, setQuery] = useState('')
+  const [prices, setPrices] = useState<Record<string, number>>({})
+  const [newsLimit, setNewsLimit] = useState(12)
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null)
+
+  // Tickers de las posiciones abiertas
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      const { data, error: err } = await supabase.from('trades').select('ticker, last_price, entry_price').eq('status', 'open')
+      if (cancelled) return
+      if (err) { setError(err.message); setLoading(false); return }
+      const px: Record<string, number> = {}
+      for (const t of data || []) {
+        const k = String((t as any).ticker || '').toUpperCase()
+        const v = Number((t as any).last_price || (t as any).entry_price || 0)
+        if (k && v > 0 && !px[k]) px[k] = v
       }
-    } catch { /* este lote falló: lo que falte se pide a Finnhub */ }
-  }
-  return out;
-}
+      setPrices(px)
+      setTickers(Array.from(new Set((data || []).map((t: any) => String(t.ticker || '').toUpperCase()).filter(Boolean))).sort())
+    })()
+    return () => { cancelled = true }
+  }, [])
 
-async function fromFinnhub(missing: string[], into: Map<string, Row>): Promise<void> {
-  const key = finnhubKey();
-  if (!key || !missing.length) return;
-  let idx = 0;
-  await Promise.all(
-    Array.from({ length: 4 }, async () => {
-      while (idx < missing.length) {
-        const sym = missing[idx++];
-        try {
-          const res = await fetch(`https://finnhub.io/api/v1/quote?symbol=${sym}`, {
-            headers: { "X-Finnhub-Token": key },
-            cache: "no-store",
-            signal: AbortSignal.timeout(8000),
-          });
-          if (!res.ok) continue;
-          const q = await res.json();
-          if (typeof q?.dp === "number" && q.c > 0) into.set(sym, { symbol: sym, price: q.c, change: q.dp });
-        } catch { /* se omite */ }
-      }
-    })
-  );
-}
-
-async function compute(): Promise<{ rows: Row[]; source: string }> {
-  const all = await fromWebull();
-  const webullCount = all.size;
-  const missing = LARGE_CAPS.filter((s) => !all.has(s));
-  // Solo se recurre a Finnhub si Webull trajo poco; con unos pocos faltantes no vale la pena gastar llamadas
-  if (missing.length && missing.length <= 25) await fromFinnhub(missing, all);
-  else if (webullCount === 0) await fromFinnhub(LARGE_CAPS.slice(0, 25), all);
-  const rows = Array.from(all.values()).filter((r) => r.change < 0).sort((a, b) => a.change - b.change).slice(0, TOP);
-  return { rows, source: webullCount > 0 ? "Webull" : "Finnhub" };
-}
-
-export async function GET(request: NextRequest) {
-  if (!(await isOwnerRequest(request))) {
-    return NextResponse.json({ success: false, error: "No autorizado" }, { status: 401 });
-  }
-  try {
-    if (cache && cache.expires > Date.now()) return NextResponse.json({ success: true, rows: cache.rows, source: cache.source });
-    if (!inflight) {
-      inflight = compute().finally(() => { inflight = null; });
+  // Mayores caídas de empresas grandes (no depende de tus posiciones); se refresca cada 5 minutos
+  useEffect(() => {
+    let cancelled = false
+    const run = async () => {
+      try {
+        const res = await authedFetch('/api/market-movers')
+        const json = await res.json()
+        if (!cancelled && json.success) { setMovers(json.rows || []); setMoversSource(json.source || '') }
+      } catch { /* se queda con lo anterior */ }
+      finally { if (!cancelled) setMoversLoading(false) }
     }
-    const r = await inflight;
-    if (r.rows.length) cache = { expires: Date.now() + TTL_MS, ...r };
-    return NextResponse.json({ success: true, rows: r.rows, source: r.source });
-  } catch (err: any) {
-    return NextResponse.json({ success: false, error: err?.message ?? String(err) }, { status: 500 });
-  }
+    run()
+    const id = setInterval(run, 5 * 60 * 1000)
+    return () => { cancelled = true; clearInterval(id) }
+  }, [])
+
+  const load = useCallback(async (list: string[]) => {
+    setLoading(true)
+    setError('')
+    try {
+      if (!list.length) { setCal({}); setNews([]); setWarnings([]); return }
+      const res = await authedFetch(`/api/home-feed?symbols=${encodeURIComponent(list.join(','))}`)
+      const json = await res.json()
+      if (!json.success) throw new Error(json.error || 'No se pudo cargar')
+      setCal(json.calendar || {})
+      setNews(json.news || [])
+      setWarnings(json.warnings || [])
+      setUpdatedAt(new Date())
+    } catch (e: any) {
+      setError(e?.message || 'No se pudo cargar')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => { if (tickers) load(tickers) }, [tickers, load])
+
+  // Se refresca solo cada 10 minutos mientras la pestaña está abierta
+  useEffect(() => {
+    if (!tickers?.length) return
+    const id = setInterval(() => load(tickers), 10 * 60 * 1000)
+    return () => clearInterval(id)
+  }, [tickers, load])
+
+  // Informes y dividendos dentro de la ventana, ordenados por fecha
+  const earningsRows = useMemo(() => {
+    const rows: { ticker: string; ev: EarningsEv; n: number }[] = []
+    for (const [ticker, c] of Object.entries(cal)) {
+      for (const ev of c.earnings || []) {
+        const n = daysFromToday(ev.date)
+        if (inWindow(n)) rows.push({ ticker, ev, n })
+      }
+    }
+    return rows.sort((a, b) => a.n - b.n || a.ticker.localeCompare(b.ticker))
+  }, [cal])
+
+  const dividendRows = useMemo(() => {
+    const rows: { ticker: string; ev: DividendEv; n: number }[] = []
+    for (const [ticker, c] of Object.entries(cal)) {
+      for (const ev of c.dividends || []) {
+        const n = daysFromToday(ev.exDate)
+        // Aparece 5 días antes del ex-dividendo y se quita 1 día después del pago
+        const lastDay = ev.payDate ? daysFromToday(ev.payDate) : n
+        if (n <= DAYS_BEFORE && lastDay >= -DAYS_AFTER) rows.push({ ticker, ev, n })
+      }
+    }
+    return rows.sort((a, b) => a.n - b.n || a.ticker.localeCompare(b.ticker))
+  }, [cal])
+
+  const newsShown = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    if (!q) return news
+    return news.filter(n =>
+      n.symbols.some(s => s.toLowerCase().includes(q)) ||
+      n.headline.toLowerCase().includes(q) || n.headlineEn.toLowerCase().includes(q) ||
+      n.summary.toLowerCase().includes(q) || n.source.toLowerCase().includes(q)
+    )
+  }, [news, query])
+
+  const box: React.CSSProperties = { background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: isMobile ? 12 : 16 }
+  const sectionTitle = (icon: React.ReactNode, text: string, extra?: React.ReactNode) => (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
+      {icon}
+      <span style={{ fontSize: 11, fontWeight: 800, color: '#999', letterSpacing: 1 }}>{text}</span>
+      {extra}
+    </div>
+  )
+  const empty = (msg: string) => <div style={{ fontSize: 12, color: '#555', padding: '14px 4px' }}>{msg}</div>
+
+  return (
+    <AppShell>
+      <div style={{ maxWidth: 1200, margin: isMobile ? '8px auto' : '20px auto', padding: isMobile ? '0 8px' : '0 28px', color: 'white' }}>
+
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
+          <div>
+            <h1 style={{ fontSize: 20, fontWeight: 900, margin: 0 }}>Inicio</h1>
+            <div style={{ fontSize: 11, color: '#666', marginTop: 4 }}>
+              {tickers ? `${tickers.length} ticker${tickers.length === 1 ? '' : 's'} abierto${tickers.length === 1 ? '' : 's'}` : 'Cargando…'}
+              {updatedAt ? ` · actualizado ${updatedAt.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}` : ''}
+            </div>
+          </div>
+          <button
+            onClick={() => tickers && load(tickers)}
+            disabled={loading || !tickers}
+            style={{ display: 'flex', alignItems: 'center', gap: 6, background: '#111', color: '#aaa', border: '1px solid #222', borderRadius: 8, padding: isMobile ? '10px 14px' : '7px 12px', fontSize: 12, cursor: 'pointer', opacity: loading ? 0.5 : 1 }}>
+            <RefreshCw size={14} /> Actualizar
+          </button>
+        </div>
+
+        {error && (
+          <div style={{ ...box, borderColor: 'rgba(244,63,94,0.3)', color: C.danger, fontSize: 12, marginBottom: 14 }}>{error}</div>
+        )}
+        {warnings.length > 0 && (
+          <div style={{ ...box, borderColor: 'rgba(234,179,8,0.3)', color: C.warning, fontSize: 11, marginBottom: 14 }}>
+            {warnings.map((w, i) => <div key={i}>{w}</div>)}
+          </div>
+        )}
+
+        {tickers && tickers.length === 0 && !loading && (
+          <div style={{ ...box, color: '#666', fontSize: 13, textAlign: 'center', padding: 40 }}>No tienes posiciones abiertas.</div>
+        )}
+
+        {tickers && tickers.length > 0 && (
+          <>
+            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))', gap: 14, marginBottom: 14 }}>
+
+              {/* ── Informes de resultados ── */}
+              <div style={box}>
+                {sectionTitle(<CalendarClock size={16} color={C.accent} />, 'INFORMES DE RESULTADOS',
+                  <span style={{ fontSize: 10, color: '#555' }}>5 días antes · hasta 1 día después</span>)}
+                {loading && !earningsRows.length ? empty('Cargando…')
+                  : earningsRows.length === 0 ? empty('Ningún informe cerca. Aparecen 5 días antes de la fecha.')
+                  : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {earningsRows.map(({ ticker, ev, n }) => {
+                        const w = whenLabel(n)
+                        return (
+                          <div key={`${ticker}-${ev.date}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, background: '#050505', border: '1px solid #111', borderRadius: 10, padding: '10px 12px', opacity: n < 0 ? 0.65 : 1 }}>
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontSize: 15, fontWeight: 800, color: C.accent }}>{ticker}</div>
+                              <div style={{ fontSize: 11, color: '#777', marginTop: 2 }}>
+                                {fmtDate(ev.date)}
+                                {ev.fiscalYear && ev.fiscalPeriod ? ` · ${ev.fiscalPeriod === 0 ? 'FY' : `Q${ev.fiscalPeriod}`} ${ev.fiscalYear}` : ''}
+                              </div>
+                              {(ev.epsEst != null || ev.revEst != null) && (
+                                <div style={{ fontSize: 10, color: '#555', marginTop: 3 }}>
+                                  {ev.epsEst != null ? `EPS est. $${ev.epsEst.toFixed(2)}` : ''}
+                                  {ev.epsEst != null && ev.revEst != null ? ' · ' : ''}
+                                  {ev.revEst != null ? `Ingresos est. ${fmtMoneyShort(ev.revEst)}` : ''}
+                                </div>
+                              )}
+                            </div>
+                            <span style={{ fontSize: 11, fontWeight: 800, color: w.color, whiteSpace: 'nowrap' }}>{w.text}</span>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+              </div>
+
+              {/* ── Dividendos ── */}
+              <div style={box}>
+                {sectionTitle(<Coins size={16} color={C.accent} />, 'DIVIDENDOS',
+                  <span style={{ fontSize: 10, color: '#555' }}>5 días antes del ex-dividendo · hasta 1 día después del pago</span>)}
+                {loading && !dividendRows.length ? empty('Cargando…')
+                  : dividendRows.length === 0 ? empty('Ningún dividendo cerca. Aparecen 5 días antes del ex-dividendo.')
+                  : (
+                    <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
+                      {dividendRows.map(({ ticker, ev, n }) => {
+                        const price = prices[ticker]
+                        const yieldPct = ev.amount != null && price ? (ev.amount / price) * 100 : null
+                        const payN = ev.payDate ? daysFromToday(ev.payDate) : null
+                        // Antes del ex-dividendo: cuenta regresiva al ex-dividendo; después: al pago
+                        const w =
+                          n > 0 ? { text: n === 1 ? 'EX-DIV MAÑANA' : `EX-DIV EN ${n} DÍAS`, color: C.accent }
+                          : n === 0 ? { text: 'EX-DIV HOY', color: C.warning }
+                          : payN == null ? { text: 'EX-DIV AYER', color: '#777' }
+                          : payN > 0 ? { text: payN === 1 ? 'PAGO MAÑANA' : `PAGO EN ${payN} DÍAS`, color: C.success }
+                          : payN === 0 ? { text: 'PAGO HOY', color: C.warning }
+                          : { text: 'PAGADO', color: '#777' }
+                        return (
+                          <div key={`${ticker}-${ev.exDate}`} style={{ background: '#050505', border: '1px solid #111', borderRadius: 10, padding: '9px 10px', opacity: payN != null && payN < 0 ? 0.65 : 1, minWidth: 0 }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 6 }}>
+                              <span style={{ fontSize: 15, fontWeight: 800, color: C.accent }}>{ticker}</span>
+                              <span style={{ fontSize: 9, fontWeight: 800, color: w.color, textAlign: 'right', lineHeight: 1.2 }}>{w.text}</span>
+                            </div>
+                            {ev.amount != null && (
+                              <div style={{ fontSize: 12, fontWeight: 700, color: '#ccc', marginTop: 4 }}>
+                                ${ev.amount.toFixed(ev.amount < 0.1 ? 4 : 2)}
+                                {yieldPct != null && <span style={{ color: C.success }}> · {yieldPct.toFixed(2)}%</span>}
+                              </div>
+                            )}
+                            <div style={{ fontSize: 10, color: '#777', marginTop: 4 }}>Ex-div {fmtDate(ev.exDate)}</div>
+                            {ev.payDate && <div style={{ fontSize: 10, color: '#777', marginTop: 1 }}>Pago {fmtDate(ev.payDate)}</div>}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+              </div>
+            </div>
+
+            {/* ── Mayores caídas de empresas grandes ── */}
+            <div style={{ ...box, marginBottom: 14 }}>
+              {sectionTitle(<TrendingDown size={16} color={C.danger} />, 'MAYORES CAÍDAS · EMPRESAS GRANDES',
+                <span style={{ fontSize: 10, color: '#555' }}>hoy{moversSource ? ` · ${moversSource}` : ''}</span>)}
+              {moversLoading && !movers.length ? empty('Cargando…')
+                : movers.length === 0 ? empty('Sin caídas entre las empresas grandes (o el mercado aún no tiene datos).')
+                : (
+                  <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(3, minmax(0, 1fr))' : 'repeat(6, minmax(0, 1fr))', gap: 8 }}>
+                    {movers.map(m => (
+                      <div key={m.symbol} style={{ background: '#050505', border: '1px solid rgba(244,63,94,0.18)', borderRadius: 10, padding: '9px 10px' }}>
+                        <div style={{ fontSize: 14, fontWeight: 800, color: C.accent }}>{m.symbol}</div>
+                        <div style={{ fontSize: 15, fontWeight: 900, color: C.danger, marginTop: 3 }}>{m.change.toFixed(2)}%</div>
+                        {m.price != null && <div style={{ fontSize: 10, color: '#777', marginTop: 2 }}>${m.price.toFixed(2)}</div>}
+                      </div>
+                    ))}
+                  </div>
+                )}
+            </div>
+
+            {/* ── Noticias ── */}
+            <div style={box}>
+              {sectionTitle(<Newspaper size={16} color={C.accent} />, 'NOTICIAS DE TUS POSICIONES')}
+
+              <input
+                value={query}
+                onChange={e => { setQuery(e.target.value); setNewsLimit(12) }}
+                placeholder="Buscar ticker o palabra (ej. CRM, resultados, dividendo)"
+                style={{ width: '100%', boxSizing: 'border-box', background: '#0d0d0d', color: '#fff', border: '1px solid #222', borderRadius: 8, padding: isMobile ? '12px 14px' : '9px 12px', fontSize: isMobile ? 16 : 13, outline: 'none', marginBottom: 12 }}
+              />
+
+              {loading && !news.length ? empty('Cargando noticias…')
+                : newsShown.length === 0 ? empty('Sin noticias recientes.')
+                : (
+                  <>
+                  <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'minmax(0, 1fr)' : 'repeat(6, minmax(0, 1fr))', gap: 8 }}>
+                    {newsShown.slice(0, newsLimit).map(n => (
+                      <a key={n.url} href={n.link} target="_blank" rel="noopener noreferrer"
+                        style={{ display: 'flex', flexDirection: 'column', textDecoration: 'none', color: 'inherit', background: '#050505', border: '1px solid #111', borderRadius: 10, padding: '9px 10px', minWidth: 0 }}>
+                        <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap', marginBottom: 6 }}>
+                          {n.symbols.slice(0, 3).map(sy => (
+                            <span key={sy} style={{ fontSize: 9, fontWeight: 800, color: C.accent, background: 'rgba(0,191,255,0.1)', borderRadius: 4, padding: '1px 5px' }}>{sy}</span>
+                          ))}
+                          <span style={{ fontSize: 9, color: '#666' }}>{timeAgo(n.datetime)}</span>
+                        </div>
+                        <div style={{ fontSize: isMobile ? 14 : 12, fontWeight: 700, color: '#e5e5e5', lineHeight: 1.35, display: '-webkit-box', WebkitLineClamp: 5, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                          {n.headline}
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginTop: 'auto', paddingTop: 8 }}>
+                          <span style={{ fontSize: 9, color: '#555', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{n.source}</span>
+                          <span
+                            onClick={e => { e.preventDefault(); e.stopPropagation(); window.open(n.url, '_blank', 'noopener,noreferrer') }}
+                            style={{ fontSize: 9, color: '#555', textDecoration: 'underline', cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                            original
+                          </span>
+                        </div>
+                      </a>
+                    ))}
+                  </div>
+                  {newsShown.length > newsLimit && (
+                    <button onClick={() => setNewsLimit(l => l + 12)}
+                      style={{ width: '100%', marginTop: 10, background: '#111', color: '#aaa', border: '1px solid #222', borderRadius: 8, padding: '10px', fontSize: 12, cursor: 'pointer' }}>
+                      Ver más ({newsShown.length - newsLimit})
+                    </button>
+                  )}
+                  </>
+                )}
+              <div style={{ fontSize: 9, color: '#444', marginTop: 10 }}>Últimos 4 días · fuente: Finnhub · traducidas automáticamente (la traducción puede tener errores; algunas páginas no se dejan traducir).</div>
+            </div>
+          </>
+        )}
+      </div>
+    </AppShell>
+  )
 }
