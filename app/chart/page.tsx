@@ -1414,7 +1414,7 @@ useEffect(() => {
             <span style={{ fontSize: 11, color: C.accent }}>
               {tool === 'erase' ? 'Toca una línea para borrarla'
                 : tool === 'measure' ? (pendingCount === 0 ? 'Toca el punto de inicio' : 'Mantén presionado el 2.º punto para ver la medida (al soltar desaparece)')
-                : tool === 'wedge' ? ['Línea 1: toca el inicio', 'Línea 1: toca el final', 'Línea 2: toca el inicio', 'Línea 2: toca el final'][pendingCount]
+                : tool === 'wedge' ? ['Toca el punto 1: arriba a la izquierda', 'Toca el punto 2: abajo a la izquierda', 'Toca el punto 3: arriba a la derecha', 'Toca el punto 4: abajo a la derecha'][pendingCount]
                 : tool === 'hs' ? ['Toca el hombro izquierdo', 'Toca el valle izquierdo (entre hombro y cabeza)', 'Toca la cabeza', 'Toca el valle derecho', 'Toca el hombro derecho'][pendingCount]
                 : tool === 'ray' ? (pendingCount === 0 ? 'Toca el punto de inicio' : 'Toca el segundo punto: el rayo sigue hacia la derecha')
                 : tool === 'fib' ? (pendingCount === 0 ? 'Toca el inicio del movimiento (un máximo o mínimo)' : 'Toca el final del movimiento')
