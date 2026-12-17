@@ -17,7 +17,7 @@ type EarningsEv = { date: string; epsEst: number | null; revEst: number | null; 
 type DividendEv = { exDate: string; payDate: string | null; amount: number | null }
 type Cal = { earnings: EarningsEv[]; dividends: DividendEv[] }
 type Mover = { symbol: string; price: number | null; change: number }
-type News = { id: string; symbols: string[]; headline: string; headlineEn: string; summary: string; source: string; url: string; link: string; datetime: number }
+type News = { id: string; symbols: string[]; headline: string; headlineEn: string; summary: string; translated?: boolean; source: string; url: string; link: string; datetime: number }
 
 // 'yyyy-MM-dd' → días que faltan desde hoy (negativo = ya pasó). Se compara en fecha local, sin horas.
 function daysFromToday(iso: string): number {

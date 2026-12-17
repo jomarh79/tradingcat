@@ -132,21 +132,45 @@ async function loadNews(symbol: string, key: string): Promise<NewsItem[]> {
 }
 
 // ── Traducción al español (endpoint gratuito de Google, no oficial: si falla se deja el inglés) ──
-async function translate(text: string): Promise<string> {
-  if (!text.trim()) return text;
+// Devuelve null si el servicio falla (para no guardar el inglés como si fuera una traducción)
+async function gtx(text: string): Promise<any[] | null> {
   try {
     const res = await fetch(
-      `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=es&dt=t&q=${encodeURIComponent(text.slice(0, 1500))}`,
-      { cache: "no-store", signal: AbortSignal.timeout(6000) }
+      `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=es&dt=t&q=${encodeURIComponent(text)}`,
+      { cache: "no-store", signal: AbortSignal.timeout(8000), headers: { "User-Agent": "Mozilla/5.0" } }
     );
-    if (!res.ok) return text;
+    if (!res.ok) return null;
     const data = await res.json();
-    if (Array.isArray(data) && Array.isArray(data[0])) {
-      const out = data[0].map((x: any) => x?.[0] ?? "").join("");
-      return out || text;
+    return Array.isArray(data) && Array.isArray(data[0]) ? data[0] : null;
+  } catch {
+    return null;
+  }
+}
+
+async function translateOne(text: string): Promise<string | null> {
+  const seg = await gtx(text.slice(0, 600));
+  const out = seg ? seg.map((x: any) => x?.[0] ?? "").join("") : "";
+  return out.trim() ? out : null;
+}
+
+// Varios titulares por petición (uno por línea) para no saturar el servicio; si el resultado no cuadra, se traducen uno por uno
+async function translateBatch(texts: string[]): Promise<(string | null)[]> {
+  const lines = texts.map((t) => t.replace(/\s+/g, " ").trim().slice(0, 300));
+  const seg = await gtx(lines.join("\n"));
+  if (seg) {
+    const out: string[] = [];
+    let curT = "", curO = "";
+    for (const x of seg) {
+      curT += x?.[0] ?? "";
+      curO += x?.[1] ?? "";
+      if (/\n$/.test(curO)) { out.push(curT.replace(/\n$/, "").trim()); curT = ""; curO = ""; }
     }
-  } catch { /* se queda en inglés */ }
-  return text;
+    if (curO || curT) out.push(curT.trim());
+    if (out.length === lines.length && out.every((t) => t)) return out;
+  }
+  const single: (string | null)[] = [];
+  for (const l of lines) single.push(await translateOne(l));
+  return single;
 }
 
 // Finnhub entrega enlaces propios que redirigen a la nota; se resuelve el destino real para poder traducir la página
@@ -247,26 +271,35 @@ export async function GET(request: NextRequest) {
       });
     }
     const merged = Array.from(byUrl.values()).sort((a, b) => b.datetime - a.datetime).slice(0, 60);
+    // Titulares: solo se traducen los que aún no están en caché, y solo los 36 más recientes (los que se ven en pantalla)
+    const todo = merged.slice(0, 36).filter((n) => !trCache.has(n.url));
+    for (let i = 0; i < todo.length; i += 8) {
+      const chunk = todo.slice(i, i + 8);
+      const res = await translateBatch(chunk.map((n) => n.headline));
+      chunk.forEach((n, j) => {
+        if (res[j]) trCache.set(n.url, { h: res[j] as string, s: "" }); // los fallos NO se guardan: se reintentan en la siguiente carga
+      });
+      while (trCache.size > 800) trCache.delete(trCache.keys().next().value as string);
+    }
+    let trOk = 0;
     const news: any[] = [];
     const slots = merged.map((_, i) => String(i));
     await pool(slots, async (k) => {
       const n = merged[Number(k)];
-      let tr = trCache.get(n.url);
-      if (!tr) {
-        const [h, s2] = await Promise.all([translate(n.headline), translate(n.summary)]);
-        tr = { h, s: s2 };
-        trCache.set(n.url, tr);
-        while (trCache.size > 800) trCache.delete(trCache.keys().next().value as string);
-      }
+      const tr = trCache.get(n.url);
+      if (tr) trOk++;
       const original = await resolveUrl(n.url);
       news[Number(k)] = {
         id: n.id, symbols: n.symbols, source: n.source, datetime: n.datetime,
-        headline: tr.h, headlineEn: n.headline, summary: tr.s,
-        url: original, link: translatedLink(original),
+        headline: tr ? tr.h : n.headline, headlineEn: n.headline, summary: "", translated: !!tr,
+        url: original, link: tr ? translatedLink(original) : original,
       };
     }, TR_CONCURRENCY);
 
-    return NextResponse.json({ success: true, calendar, news: news.filter(Boolean), warnings });
+    const list = news.filter(Boolean);
+    const total = Math.min(list.length, 36);
+    if (list.length && trOk === 0) warnings.push("No se pudieron traducir las noticias (el servicio de traducción no respondió); se muestran en inglés");
+    return NextResponse.json({ success: true, calendar, news: list, warnings, translation: { ok: trOk, total } });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err?.message ?? String(err) }, { status: 500 });
   }
