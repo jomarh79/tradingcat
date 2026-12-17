@@ -16,6 +16,7 @@ const NEWS_DAYS = 4;
 const NEWS_PER_SYMBOL = 8;
 const FETCH_TIMEOUT_MS = 10_000;
 const CONCURRENCY = 3; // Webull permite ~60 por minuto
+const TR_CONCURRENCY = 6;
 
 const finnhubKey = () => process.env.FINNHUB_API_KEY || process.env.NEXT_PUBLIC_FINNHUB_KEY;
 
@@ -38,6 +39,9 @@ type EarningsEv = { date: string; epsEst: number | null; revEst: number | null; 
 type DividendEv = { exDate: string; payDate: string | null; amount: number | null };
 type CalEntry = { earnings: EarningsEv[]; dividends: DividendEv[] };
 type NewsItem = { id: string; symbol: string; headline: string; summary: string; source: string; url: string; datetime: number };
+type Tr = { h: string; s: string };
+const trCache = new Map<string, Tr>();
+const urlCache = new Map<string, string>();
 
 async function finnhubGet(path: string, params: Record<string, string>, key: string): Promise<any> {
   const res = await fetch(`https://finnhub.io/api/v1${path}?${new URLSearchParams(params)}`, {
@@ -84,7 +88,12 @@ async function loadCalendar(symbol: string, token: string | null): Promise<{ dat
       const all = d.value
         .map((r: any) => ({ date: day(r?.ex_div_date), payDate: day(r?.pay_date), amount: num(r?.amount) }))
         .filter((r: any): r is { date: string; payDate: string | null; amount: number | null } => !!r.date);
-      dividends = nearby(all).map((r) => ({ exDate: r.date, payDate: r.payDate, amount: r.amount }));
+      // Se conserva desde que falta poco para el ex-dividendo hasta que pasa el día de pago
+      const from = isoDay(-3), to = isoDay(10);
+      dividends = all
+        .filter((r) => r.date <= to && (r.payDate ?? r.date) >= from)
+        .sort((a, b) => (a.date < b.date ? -1 : 1))
+        .map((r) => ({ exDate: r.date, payDate: r.payDate, amount: r.amount }));
     }
   }
 
@@ -122,11 +131,61 @@ async function loadNews(symbol: string, key: string): Promise<NewsItem[]> {
     }));
 }
 
+// ── Traducción al español (endpoint gratuito de Google, no oficial: si falla se deja el inglés) ──
+async function translate(text: string): Promise<string> {
+  if (!text.trim()) return text;
+  try {
+    const res = await fetch(
+      `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=es&dt=t&q=${encodeURIComponent(text.slice(0, 1500))}`,
+      { cache: "no-store", signal: AbortSignal.timeout(6000) }
+    );
+    if (!res.ok) return text;
+    const data = await res.json();
+    if (Array.isArray(data) && Array.isArray(data[0])) {
+      const out = data[0].map((x: any) => x?.[0] ?? "").join("");
+      return out || text;
+    }
+  } catch { /* se queda en inglés */ }
+  return text;
+}
+
+// Finnhub entrega enlaces propios que redirigen a la nota; se resuelve el destino real para poder traducir la página
+async function resolveUrl(url: string): Promise<string> {
+  const hit = urlCache.get(url);
+  if (hit) return hit;
+  let out = url;
+  try {
+    if (new URL(url).hostname.endsWith("finnhub.io")) {
+      const res = await fetch(url, { redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(4000) });
+      const loc = res.headers.get("location");
+      if (loc && /^https?:\/\//.test(loc)) out = loc;
+    }
+  } catch { /* se queda con el enlace original */ }
+  urlCache.set(url, out);
+  while (urlCache.size > 600) urlCache.delete(urlCache.keys().next().value as string);
+  return out;
+}
+
+// Enlace que abre la nota ya traducida (proxy de traducción de Google)
+function translatedLink(url: string): string {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.replace(/-/g, "--").replace(/\./g, "-");
+    const sp = new URLSearchParams(u.search);
+    sp.set("_x_tr_sl", "auto");
+    sp.set("_x_tr_tl", "es");
+    sp.set("_x_tr_hl", "es");
+    return `https://${host}.translate.goog${u.pathname}?${sp}`;
+  } catch {
+    return url;
+  }
+}
+
 // Procesa la lista con pocas peticiones a la vez
-async function pool<T>(items: string[], worker: (s: string) => Promise<T>): Promise<void> {
+async function pool<T>(items: string[], worker: (s: string) => Promise<T>, concurrency = CONCURRENCY): Promise<void> {
   let i = 0;
   await Promise.all(
-    Array.from({ length: Math.min(CONCURRENCY, items.length) }, async () => {
+    Array.from({ length: Math.min(concurrency, items.length) }, async () => {
       while (i < items.length) await worker(items[i++]).catch(() => undefined);
     })
   );
@@ -187,9 +246,27 @@ export async function GET(request: NextRequest) {
         }
       });
     }
-    const news = Array.from(byUrl.values()).sort((a, b) => b.datetime - a.datetime).slice(0, 60);
+    const merged = Array.from(byUrl.values()).sort((a, b) => b.datetime - a.datetime).slice(0, 60);
+    const news: any[] = [];
+    const slots = merged.map((_, i) => String(i));
+    await pool(slots, async (k) => {
+      const n = merged[Number(k)];
+      let tr = trCache.get(n.url);
+      if (!tr) {
+        const [h, s2] = await Promise.all([translate(n.headline), translate(n.summary)]);
+        tr = { h, s: s2 };
+        trCache.set(n.url, tr);
+        while (trCache.size > 800) trCache.delete(trCache.keys().next().value as string);
+      }
+      const original = await resolveUrl(n.url);
+      news[Number(k)] = {
+        id: n.id, symbols: n.symbols, source: n.source, datetime: n.datetime,
+        headline: tr.h, headlineEn: n.headline, summary: tr.s,
+        url: original, link: translatedLink(original),
+      };
+    }, TR_CONCURRENCY);
 
-    return NextResponse.json({ success: true, calendar, news, warnings });
+    return NextResponse.json({ success: true, calendar, news: news.filter(Boolean), warnings });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err?.message ?? String(err) }, { status: 500 });
   }

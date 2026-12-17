@@ -16,7 +16,7 @@ const DAYS_AFTER = 1
 type EarningsEv = { date: string; epsEst: number | null; revEst: number | null; fiscalYear: number | null; fiscalPeriod: number | null }
 type DividendEv = { exDate: string; payDate: string | null; amount: number | null }
 type Cal = { earnings: EarningsEv[]; dividends: DividendEv[] }
-type News = { id: string; symbol: string; symbols: string[]; headline: string; summary: string; source: string; url: string; datetime: number }
+type News = { id: string; symbols: string[]; headline: string; headlineEn: string; summary: string; source: string; url: string; link: string; datetime: number }
 
 // 'yyyy-MM-dd' → días que faltan desde hoy (negativo = ya pasó). Se compara en fecha local, sin horas.
 function daysFromToday(iso: string): number {
@@ -60,7 +60,8 @@ export default function HomePage() {
   const [warnings, setWarnings] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [newsFilter, setNewsFilter] = useState<string>('TODOS')
+  const [query, setQuery] = useState('')
+  const [prices, setPrices] = useState<Record<string, number>>({})
   const [newsLimit, setNewsLimit] = useState(15)
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null)
 
@@ -68,9 +69,16 @@ export default function HomePage() {
   useEffect(() => {
     let cancelled = false
     ;(async () => {
-      const { data, error: err } = await supabase.from('trades').select('ticker').eq('status', 'open')
+      const { data, error: err } = await supabase.from('trades').select('ticker, last_price, entry_price').eq('status', 'open')
       if (cancelled) return
       if (err) { setError(err.message); setLoading(false); return }
+      const px: Record<string, number> = {}
+      for (const t of data || []) {
+        const k = String((t as any).ticker || '').toUpperCase()
+        const v = Number((t as any).last_price || (t as any).entry_price || 0)
+        if (k && v > 0 && !px[k]) px[k] = v
+      }
+      setPrices(px)
       setTickers(Array.from(new Set((data || []).map((t: any) => String(t.ticker || '').toUpperCase()).filter(Boolean))).sort())
     })()
     return () => { cancelled = true }
@@ -121,16 +129,23 @@ export default function HomePage() {
     for (const [ticker, c] of Object.entries(cal)) {
       for (const ev of c.dividends || []) {
         const n = daysFromToday(ev.exDate)
-        if (inWindow(n)) rows.push({ ticker, ev, n })
+        // Aparece 5 días antes del ex-dividendo y se quita 1 día después del pago
+        const lastDay = ev.payDate ? daysFromToday(ev.payDate) : n
+        if (n <= DAYS_BEFORE && lastDay >= -DAYS_AFTER) rows.push({ ticker, ev, n })
       }
     }
     return rows.sort((a, b) => a.n - b.n || a.ticker.localeCompare(b.ticker))
   }, [cal])
 
-  const newsShown = useMemo(
-    () => news.filter(n => newsFilter === 'TODOS' || n.symbols.includes(newsFilter)),
-    [news, newsFilter]
-  )
+  const newsShown = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    if (!q) return news
+    return news.filter(n =>
+      n.symbols.some(s => s.toLowerCase().includes(q)) ||
+      n.headline.toLowerCase().includes(q) || n.headlineEn.toLowerCase().includes(q) ||
+      n.summary.toLowerCase().includes(q) || n.source.toLowerCase().includes(q)
+    )
+  }, [news, query])
 
   const box: React.CSSProperties = { background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: isMobile ? 12 : 16 }
   const sectionTitle = (icon: React.ReactNode, text: string, extra?: React.ReactNode) => (
@@ -216,26 +231,39 @@ export default function HomePage() {
               {/* ── Dividendos ── */}
               <div style={box}>
                 {sectionTitle(<Coins size={16} color={C.accent} />, 'DIVIDENDOS',
-                  <span style={{ fontSize: 10, color: '#555' }}>fecha ex-dividendo</span>)}
+                  <span style={{ fontSize: 10, color: '#555' }}>5 días antes del ex-dividendo · hasta 1 día después del pago</span>)}
                 {loading && !dividendRows.length ? empty('Cargando…')
-                  : dividendRows.length === 0 ? empty('Ningún dividendo cerca. Aparecen 5 días antes de la fecha ex-dividendo.')
+                  : dividendRows.length === 0 ? empty('Ningún dividendo cerca. Aparecen 5 días antes del ex-dividendo.')
                   : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                       {dividendRows.map(({ ticker, ev, n }) => {
-                        const w = whenLabel(n)
+                        const price = prices[ticker]
+                        const yieldPct = ev.amount != null && price ? (ev.amount / price) * 100 : null
+                        const payN = ev.payDate ? daysFromToday(ev.payDate) : null
+                        // Antes del ex-dividendo: cuenta regresiva al ex-dividendo; después: al pago
+                        const w =
+                          n > 0 ? { text: n === 1 ? 'EX-DIV MAÑANA' : `EX-DIV EN ${n} DÍAS`, color: C.accent }
+                          : n === 0 ? { text: 'EX-DIV HOY', color: C.warning }
+                          : payN == null ? { text: 'EX-DIV AYER', color: '#777' }
+                          : payN > 0 ? { text: payN === 1 ? 'PAGO MAÑANA' : `PAGO EN ${payN} DÍAS`, color: C.success }
+                          : payN === 0 ? { text: 'PAGO HOY', color: C.warning }
+                          : { text: 'PAGADO', color: '#777' }
                         return (
-                          <div key={`${ticker}-${ev.exDate}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, background: '#050505', border: '1px solid #111', borderRadius: 10, padding: '10px 12px', opacity: n < 0 ? 0.65 : 1 }}>
+                          <div key={`${ticker}-${ev.exDate}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, background: '#050505', border: '1px solid #111', borderRadius: 10, padding: '10px 12px', opacity: payN != null && payN < 0 ? 0.65 : 1 }}>
                             <div style={{ minWidth: 0 }}>
-                              <div style={{ fontSize: 15, fontWeight: 800, color: C.accent }}>
+                              <div style={{ fontSize: 15, fontWeight: 800, color: C.accent, display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
                                 {ticker}
-                                {ev.amount != null && <span style={{ fontSize: 12, fontWeight: 700, color: '#ccc', marginLeft: 8 }}>${ev.amount.toFixed(ev.amount < 0.1 ? 4 : 2)} por acción</span>}
+                                {ev.amount != null && (
+                                  <span style={{ fontSize: 12, fontWeight: 700, color: '#ccc' }}>
+                                    ${ev.amount.toFixed(ev.amount < 0.1 ? 4 : 2)} por acción
+                                    {yieldPct != null && <span style={{ color: C.success }}> · {yieldPct.toFixed(2)}%</span>}
+                                  </span>
+                                )}
                               </div>
-                              <div style={{ fontSize: 11, color: '#777', marginTop: 2 }}>
-                                Ex-dividendo {fmtDate(ev.exDate)}
-                              </div>
-                              {ev.payDate && <div style={{ fontSize: 10, color: '#555', marginTop: 3 }}>Pago {fmtDate(ev.payDate)}</div>}
+                              <div style={{ fontSize: 11, color: '#777', marginTop: 2 }}>Ex-dividendo {fmtDate(ev.exDate)}</div>
+                              {ev.payDate && <div style={{ fontSize: 11, color: '#777', marginTop: 2 }}>Pago {fmtDate(ev.payDate)}</div>}
                             </div>
-                            <span style={{ fontSize: 11, fontWeight: 800, color: w.color, whiteSpace: 'nowrap' }}>{w.text}</span>
+                            <span style={{ fontSize: 11, fontWeight: 800, color: w.color, whiteSpace: 'nowrap', textAlign: 'right' }}>{w.text}</span>
                           </div>
                         )
                       })}
@@ -248,27 +276,30 @@ export default function HomePage() {
             <div style={box}>
               {sectionTitle(<Newspaper size={16} color={C.accent} />, 'NOTICIAS DE TUS POSICIONES')}
 
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
-                {['TODOS', ...tickers].map(t => (
-                  <button key={t} onClick={() => { setNewsFilter(t); setNewsLimit(15) }}
-                    style={{ background: newsFilter === t ? C.accent : '#111', color: newsFilter === t ? '#000' : '#888', border: 'none', borderRadius: 6, padding: isMobile ? '8px 12px' : '5px 11px', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>
-                    {t}
-                  </button>
-                ))}
-              </div>
+              <input
+                value={query}
+                onChange={e => { setQuery(e.target.value); setNewsLimit(15) }}
+                placeholder="Buscar ticker o palabra (ej. CRM, resultados, dividendo)"
+                style={{ width: '100%', boxSizing: 'border-box', background: '#0d0d0d', color: '#fff', border: '1px solid #222', borderRadius: 8, padding: isMobile ? '12px 14px' : '9px 12px', fontSize: isMobile ? 16 : 13, outline: 'none', marginBottom: 12 }}
+              />
 
               {loading && !news.length ? empty('Cargando noticias…')
                 : newsShown.length === 0 ? empty('Sin noticias recientes.')
                 : (
                   <div style={{ display: 'flex', flexDirection: 'column' }}>
                     {newsShown.slice(0, newsLimit).map(n => (
-                      <a key={n.url} href={n.url} target="_blank" rel="noopener noreferrer"
+                      <a key={n.url} href={n.link} target="_blank" rel="noopener noreferrer"
                         style={{ display: 'block', textDecoration: 'none', color: 'inherit', padding: '12px 4px', borderTop: '1px solid #141414' }}>
                         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginBottom: 5 }}>
                           {n.symbols.map(s => (
                             <span key={s} style={{ fontSize: 10, fontWeight: 800, color: C.accent, background: 'rgba(0,191,255,0.1)', borderRadius: 4, padding: '2px 6px' }}>{s}</span>
                           ))}
                           <span style={{ fontSize: 10, color: '#666' }}>{n.source} · {timeAgo(n.datetime)}</span>
+                          <span
+                            onClick={e => { e.preventDefault(); e.stopPropagation(); window.open(n.url, '_blank', 'noopener,noreferrer') }}
+                            style={{ fontSize: 10, color: '#555', textDecoration: 'underline', cursor: 'pointer', marginLeft: 'auto' }}>
+                            original (inglés)
+                          </span>
                         </div>
                         <div style={{ fontSize: isMobile ? 14 : 13, fontWeight: 700, color: '#e5e5e5', lineHeight: 1.35, display: 'flex', gap: 6, alignItems: 'flex-start' }}>
                           <span style={{ flex: 1 }}>{n.headline}</span>
@@ -287,7 +318,7 @@ export default function HomePage() {
                     )}
                   </div>
                 )}
-              <div style={{ fontSize: 9, color: '#444', marginTop: 10 }}>Noticias en inglés, últimos 4 días · fuente: Finnhub.</div>
+              <div style={{ fontSize: 9, color: '#444', marginTop: 10 }}>Últimos 4 días · fuente: Finnhub · traducidas automáticamente (la traducción puede tener errores; algunas páginas no se dejan traducir).</div>
             </div>
           </>
         )}
