@@ -200,9 +200,13 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       return dist
     }
     if (d.kind === 'wedge') {
-      const q = this._poly([d.p1, d.p2, d.p3, d.p4])
-      if (!q) return null
-      return Math.min(distToSeg(x, y, q[0], q[1]), distToSeg(x, y, q[2], q[3]), distToSeg(x, y, q[0], q[2]), distToSeg(x, y, q[1], q[3]))
+      const g = this._wedgeGeom(d)
+      if (!g) return null
+      const end = (p: Pt) => g.apex ?? p
+      return Math.min(
+        distToSeg(x, y, g.a1, end(g.a2)), distToSeg(x, y, g.b1, end(g.b2)), distToSeg(x, y, g.a1, g.b1),
+        g.apex ? Infinity : distToSeg(x, y, g.a2, g.b2),
+      )
     }
     if (d.kind === 'fib') {
       const a = this._xy(d.p1)
@@ -397,6 +401,24 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     })
   }
 
+  // Puntos de la cuña en píxeles + el vértice donde se cruzan las dos líneas (si convergen hacia la derecha)
+  private _wedgeGeom(d: Extract<Drawing, { kind: 'wedge' }>): { a1: Pt; a2: Pt; b1: Pt; b2: Pt; apex: Pt | null } | null {
+    const q = this._poly([d.p1, d.p2, d.p3, d.p4])
+    if (!q) return null
+    const [a1, a2] = q[0].x <= q[1].x ? [q[0], q[1]] : [q[1], q[0]]
+    const [b1, b2] = q[2].x <= q[3].x ? [q[2], q[3]] : [q[3], q[2]]
+    let apex: Pt | null = null
+    if (a2.x !== a1.x && b2.x !== b1.x) {
+      const mA = (a2.y - a1.y) / (a2.x - a1.x)
+      const mB = (b2.y - b1.y) / (b2.x - b1.x)
+      if (Math.abs(mA - mB) > 1e-9) {
+        const x = (b1.y - a1.y + mA * a1.x - mB * b1.x) / (mA - mB)
+        if (x > Math.max(a2.x, b2.x) && x < 50000) apex = { x, y: a1.y + mA * (x - a1.x) }
+      }
+    }
+    return { a1, a2, b1, b2, apex }
+  }
+
   private _paintDrawing(ctx: CanvasRenderingContext2D, d: Drawing, alpha: number, colorOverride?: string): void {
     if (d.kind === 'ray' || d.kind === 'channel') {
       const ln = this._lines(d.p1, d.p2, d.kind === 'channel' ? d.p3 : null)
@@ -439,30 +461,44 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       return
     }
     if (d.kind === 'wedge') {
-      const q = this._poly([d.p1, d.p2, d.p3, d.p4])
-      if (!q) return
+      const g = this._wedgeGeom(d)
+      if (!g) return
       const col = WEDGE_COLOR
-      const [a1, a2] = q[0].x <= q[1].x ? [q[0], q[1]] : [q[1], q[0]]
-      const [b1, b2] = q[2].x <= q[3].x ? [q[2], q[3]] : [q[3], q[2]]
+      const { a1, a2, b1, b2, apex } = g
       ctx.save()
-      ctx.globalAlpha = alpha * 0.14
+      // Relleno: la cuña completa hasta el vértice donde se juntan las dos líneas
+      ctx.globalAlpha = alpha * 0.12
       ctx.fillStyle = col
       ctx.beginPath()
-      ctx.moveTo(a1.x, a1.y); ctx.lineTo(a2.x, a2.y); ctx.lineTo(b2.x, b2.y); ctx.lineTo(b1.x, b1.y)
+      ctx.moveTo(a1.x, a1.y)
+      if (apex) ctx.lineTo(apex.x, apex.y)
+      else { ctx.lineTo(a2.x, a2.y); ctx.lineTo(b2.x, b2.y) }
+      ctx.lineTo(b1.x, b1.y)
       ctx.closePath(); ctx.fill()
       ctx.globalAlpha = alpha
       ctx.strokeStyle = col
       ctx.lineWidth = 2
+      // Tramo dibujado (entre tus 4 toques)
       ctx.beginPath()
       ctx.moveTo(a1.x, a1.y); ctx.lineTo(a2.x, a2.y)
       ctx.moveTo(b1.x, b1.y); ctx.lineTo(b2.x, b2.y)
       ctx.stroke()
-      // Lados que cierran la cuña
+      // Lado izquierdo que cierra la cuña
       ctx.lineWidth = 1.5
-      ctx.beginPath()
-      ctx.moveTo(a1.x, a1.y); ctx.lineTo(b1.x, b1.y)
-      ctx.moveTo(a2.x, a2.y); ctx.lineTo(b2.x, b2.y)
-      ctx.stroke()
+      ctx.beginPath(); ctx.moveTo(a1.x, a1.y); ctx.lineTo(b1.x, b1.y); ctx.stroke()
+      if (apex) {
+        // Proyección hasta el vértice (punteada)
+        ctx.lineWidth = 2
+        ctx.setLineDash([7, 5])
+        ctx.beginPath()
+        ctx.moveTo(a2.x, a2.y); ctx.lineTo(apex.x, apex.y)
+        ctx.moveTo(b2.x, b2.y); ctx.lineTo(apex.x, apex.y)
+        ctx.stroke()
+        ctx.setLineDash([])
+      } else {
+        ctx.lineWidth = 1.5
+        ctx.beginPath(); ctx.moveTo(a2.x, a2.y); ctx.lineTo(b2.x, b2.y); ctx.stroke()
+      }
       ctx.fillStyle = col
       ctx.font = 'bold 10px sans-serif'
       ctx.textAlign = 'center'
