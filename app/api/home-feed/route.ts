@@ -132,12 +132,16 @@ async function loadNews(symbol: string, key: string): Promise<NewsItem[]> {
 }
 
 // ── Traducción al español (endpoint gratuito de Google, no oficial: si falla se deja el inglés) ──
-// Devuelve null si el servicio falla (para no guardar el inglés como si fuera una traducción)
+// ── Traducción al español: Gemini (si hay GEMINI_API_KEY en Render) y, como respaldo, Google gtx (gratuito, no oficial) ──
+const geminiKey = () => process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+// Mismo modelo que ya usa la Oficina (GEMINI_MODEL_ANALISTA); GEMINI_MODEL permite cambiarlo solo para las noticias
+const geminiModel = () => process.env.GEMINI_MODEL || process.env.GEMINI_MODEL_ANALISTA || "gemini-3.5-flash-lite";
+
 async function gtx(text: string): Promise<any[] | null> {
   try {
     const res = await fetch(
       `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=es&dt=t&q=${encodeURIComponent(text)}`,
-      { cache: "no-store", signal: AbortSignal.timeout(8000), headers: { "User-Agent": "Mozilla/5.0" } }
+      { cache: "no-store", signal: AbortSignal.timeout(7000), headers: { "User-Agent": "Mozilla/5.0" } }
     );
     if (!res.ok) return null;
     const data = await res.json();
@@ -147,30 +151,74 @@ async function gtx(text: string): Promise<any[] | null> {
   }
 }
 
-async function translateOne(text: string): Promise<string | null> {
-  const seg = await gtx(text.slice(0, 600));
-  const out = seg ? seg.map((x: any) => x?.[0] ?? "").join("") : "";
-  return out.trim() ? out : null;
+async function translateOneGtx(text: string): Promise<string | null> {
+  const seg = await gtx(text.slice(0, 500));
+  if (!seg) return null;
+  const out = seg.map((x: any) => (typeof x?.[0] === "string" ? x[0] : "")).join("").trim();
+  return out || null;
 }
 
-// Varios titulares por petición (uno por línea) para no saturar el servicio; si el resultado no cuadra, se traducen uno por uno
+async function translateWithGemini(lines: string[]): Promise<(string | null)[] | null> {
+  const key = geminiKey();
+  if (!key || !lines.length) return null;
+  try {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${geminiModel()}:generateContent`, {
+      method: "POST",
+      // La clave va en un header (no en la URL) para que no quede en logs
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      cache: "no-store",
+      signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({
+        contents: [{
+          parts: [{
+            text:
+              "Traduce estos titulares financieros del inglés al español natural de bolsa. " +
+              "Mantén tickers, cifras y nombres propios. Responde ÚNICAMENTE con un JSON array de strings del mismo largo exacto:\n" +
+              JSON.stringify(lines),
+          }],
+        }],
+        generationConfig: { temperature: 0.1, responseMimeType: "application/json" },
+      }),
+    });
+    if (!res.ok) return null;
+    const json = await res.json();
+    const raw = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length !== lines.length) return null;
+    return parsed.map((item: any) => (typeof item === "string" && item.trim() ? item.trim() : null));
+  } catch {
+    return null;
+  }
+}
+
 async function translateBatch(texts: string[]): Promise<(string | null)[]> {
   const lines = texts.map((t) => t.replace(/\s+/g, " ").trim().slice(0, 300));
-  const seg = await gtx(lines.join("\n"));
-  if (seg) {
-    const out: string[] = [];
-    let curT = "", curO = "";
-    for (const x of seg) {
-      curT += x?.[0] ?? "";
-      curO += x?.[1] ?? "";
-      if (/\n$/.test(curO)) { out.push(curT.replace(/\n$/, "").trim()); curT = ""; curO = ""; }
-    }
-    if (curO || curT) out.push(curT.trim());
-    if (out.length === lines.length && out.every((t) => t)) return out;
-  }
-  const single: (string | null)[] = [];
-  for (const l of lines) single.push(await translateOne(l));
-  return single;
+  if (!lines.length) return [];
+
+  // 1) Gemini (si hay clave): es lo más fiable
+  const gem = await translateWithGemini(lines);
+  if (gem && gem.some(Boolean)) return gem;
+
+  // 2) Lote con gtx usando un separador único
+  const joinedSeg = await gtx(lines.join(" ||| "));
+  if (!joinedSeg) return lines.map(() => null); // el servicio no responde: no se pierde tiempo reintentando uno por uno
+  const joinedOut = joinedSeg.map((x: any) => (typeof x?.[0] === "string" ? x[0] : "")).join("");
+  const parts = joinedOut.split(/\s*\|\|\|\s*/);
+  if (parts.length === lines.length && parts.every((p) => p.trim().length > 0)) return parts.map((p) => p.trim());
+
+  // 3) El lote salió desordenado: uno por uno, pocos a la vez
+  const out: (string | null)[] = new Array(lines.length).fill(null);
+  let idx = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(3, lines.length) }, async () => {
+      while (idx < lines.length) {
+        const cur = idx++;
+        out[cur] = await translateOneGtx(lines[cur]);
+      }
+    })
+  );
+  return out;
 }
 
 // Finnhub entrega enlaces propios que redirigen a la nota; se resuelve el destino real para poder traducir la página
@@ -273,8 +321,8 @@ export async function GET(request: NextRequest) {
     const merged = Array.from(byUrl.values()).sort((a, b) => b.datetime - a.datetime).slice(0, 60);
     // Titulares: solo se traducen los que aún no están en caché, y solo los 36 más recientes (los que se ven en pantalla)
     const todo = merged.slice(0, 36).filter((n) => !trCache.has(n.url));
-    for (let i = 0; i < todo.length; i += 8) {
-      const chunk = todo.slice(i, i + 8);
+    for (let i = 0; i < todo.length; i += 12) {
+      const chunk = todo.slice(i, i + 12);
       const res = await translateBatch(chunk.map((n) => n.headline));
       chunk.forEach((n, j) => {
         if (res[j]) trCache.set(n.url, { h: res[j] as string, s: "" }); // los fallos NO se guardan: se reintentan en la siguiente carga
@@ -298,7 +346,7 @@ export async function GET(request: NextRequest) {
 
     const list = news.filter(Boolean);
     const total = Math.min(list.length, 36);
-    if (list.length && trOk === 0) warnings.push("No se pudieron traducir las noticias (el servicio de traducción no respondió); se muestran en inglés");
+    if (list.length && trOk === 0) warnings.push(geminiKey() ? "No se pudieron traducir las noticias (ni Gemini ni Google respondieron); se muestran en inglés" : "No se pudieron traducir las noticias: el traductor gratuito no responde desde el servidor. Agrega GEMINI_API_KEY en Render (gratis en aistudio.google.com) para traducirlas; mientras, se muestran en inglés");
     return NextResponse.json({ success: true, calendar, news: list, warnings, translation: { ok: trOk, total } });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err?.message ?? String(err) }, { status: 500 });
