@@ -235,7 +235,7 @@ export default function HomePage() {
                 {loading && !dividendRows.length ? empty('Cargando…')
                   : dividendRows.length === 0 ? empty('Ningún dividendo cerca. Aparecen 5 días antes del ex-dividendo.')
                   : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
                       {dividendRows.map(({ ticker, ev, n }) => {
                         const price = prices[ticker]
                         const yieldPct = ev.amount != null && price ? (ev.amount / price) * 100 : null
@@ -249,21 +249,19 @@ export default function HomePage() {
                           : payN === 0 ? { text: 'PAGO HOY', color: C.warning }
                           : { text: 'PAGADO', color: '#777' }
                         return (
-                          <div key={`${ticker}-${ev.exDate}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, background: '#050505', border: '1px solid #111', borderRadius: 10, padding: '10px 12px', opacity: payN != null && payN < 0 ? 0.65 : 1 }}>
-                            <div style={{ minWidth: 0 }}>
-                              <div style={{ fontSize: 15, fontWeight: 800, color: C.accent, display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
-                                {ticker}
-                                {ev.amount != null && (
-                                  <span style={{ fontSize: 12, fontWeight: 700, color: '#ccc' }}>
-                                    ${ev.amount.toFixed(ev.amount < 0.1 ? 4 : 2)} por acción
-                                    {yieldPct != null && <span style={{ color: C.success }}> · {yieldPct.toFixed(2)}%</span>}
-                                  </span>
-                                )}
-                              </div>
-                              <div style={{ fontSize: 11, color: '#777', marginTop: 2 }}>Ex-dividendo {fmtDate(ev.exDate)}</div>
-                              {ev.payDate && <div style={{ fontSize: 11, color: '#777', marginTop: 2 }}>Pago {fmtDate(ev.payDate)}</div>}
+                          <div key={`${ticker}-${ev.exDate}`} style={{ background: '#050505', border: '1px solid #111', borderRadius: 10, padding: '9px 10px', opacity: payN != null && payN < 0 ? 0.65 : 1, minWidth: 0 }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 6 }}>
+                              <span style={{ fontSize: 15, fontWeight: 800, color: C.accent }}>{ticker}</span>
+                              <span style={{ fontSize: 9, fontWeight: 800, color: w.color, textAlign: 'right', lineHeight: 1.2 }}>{w.text}</span>
                             </div>
-                            <span style={{ fontSize: 11, fontWeight: 800, color: w.color, whiteSpace: 'nowrap', textAlign: 'right' }}>{w.text}</span>
+                            {ev.amount != null && (
+                              <div style={{ fontSize: 12, fontWeight: 700, color: '#ccc', marginTop: 4 }}>
+                                ${ev.amount.toFixed(ev.amount < 0.1 ? 4 : 2)}
+                                {yieldPct != null && <span style={{ color: C.success }}> · {yieldPct.toFixed(2)}%</span>}
+                              </div>
+                            )}
+                            <div style={{ fontSize: 10, color: '#777', marginTop: 4 }}>Ex-div {fmtDate(ev.exDate)}</div>
+                            {ev.payDate && <div style={{ fontSize: 10, color: '#777', marginTop: 1 }}>Pago {fmtDate(ev.payDate)}</div>}
                           </div>
                         )
                       })}
