@@ -901,14 +901,16 @@ const projection = useMemo(() => {
     const prim = new DrawingsPrimitive()
     prim.drawings = drawings
     prim.gaps = detectGaps(chartData.candles as any, 1)
+    prim.setCandles(chartData.candles as any)
     series.attachPrimitive(prim)
 
-    const lastTime = chartData.candles[chartData.candles.length - 1].time as Time
     const anchorAt = (param: MouseEventParams<Time>): Anchor | null => {
       if (!param.point) return null
       const price = series.coordinateToPrice(param.point.y)
       if (price == null) return null
-      return { time: (param.time ?? lastTime) as Time, price: price as number }
+      const time = prim.xToTime(param.point.x)
+      if (!time) return null
+      return { time, price: price as number }
     }
 
     const onClick = (param: MouseEventParams<Time>) => {
@@ -964,16 +966,16 @@ const projection = useMemo(() => {
     const anchorFromXY = (x: number, y: number): Anchor | null => {
       const price = series.coordinateToPrice(y)
       if (price == null) return null
-      const time = chart.timeScale().coordinateToTime(x) ?? lastTime
-      return { time: time as Time, price: price as number }
+      const time = prim.xToTime(x)
+      if (!time) return null
+      return { time, price: price as number }
     }
     const showMeasure = (p2: Anchor) => {
       if (!measureP1) return
       const diff = p2.price - measureP1.price
       const pct = (diff / measureP1.price) * 100
-      const ts = chart.timeScale()
-      const i1 = ts.timeToIndex(measureP1.time, true)
-      const i2 = ts.timeToIndex(p2.time, true)
+      const i1 = prim.logicalOf(measureP1.time)
+      const i2 = prim.logicalOf(p2.time)
       const bars = i1 != null && i2 != null ? Math.abs(Math.round(Number(i2) - Number(i1))) : 0
       const days = Math.round(Math.abs(timeToMs(p2.time) - timeToMs(measureP1.time)) / 86400000)
       const sg = diff >= 0 ? '+' : '-'
@@ -1401,10 +1403,7 @@ useEffect(() => {
             <>
               <button onClick={() => setTool(t => (t === 'ray' ? 'none' : 'ray'))} style={fb(tool === 'ray')}>Rayo</button>
               <button onClick={() => setTool(t => (t === 'channel' ? 'none' : 'channel'))} style={fb(tool === 'channel')}>Canal paralelo</button>
-              <button onClick={() => setTool(t => (t === 'iso' ? 'none' : 'iso'))} style={fb(tool === 'iso')}>Isósceles</button>
-              <button onClick={() => setTool(t => (t === 'rect' ? 'none' : 'rect'))} style={fb(tool === 'rect')}>Rectángulo</button>
-              <button onClick={() => setTool(t => (t === 'wedgeBull' ? 'none' : 'wedgeBull'))} style={fb(tool === 'wedgeBull')}>Cuña alcista</button>
-              <button onClick={() => setTool(t => (t === 'wedgeBear' ? 'none' : 'wedgeBear'))} style={fb(tool === 'wedgeBear')}>Cuña bajista</button>
+              <button onClick={() => setTool(t => (t === 'wedge' ? 'none' : 'wedge'))} style={fb(tool === 'wedge')}>Cuña</button>
               <button onClick={() => setTool(t => (t === 'hs' ? 'none' : 'hs'))} style={fb(tool === 'hs')}>H-C-H</button>
               <button onClick={() => setTool(t => (t === 'fib' ? 'none' : 'fib'))} style={fb(tool === 'fib')}>Fibonacci</button>
               <button onClick={() => setTool(t => (t === 'measure' ? 'none' : 'measure'))} style={fb(tool === 'measure')}>Medir</button>
@@ -1415,9 +1414,7 @@ useEffect(() => {
             <span style={{ fontSize: 11, color: C.accent }}>
               {tool === 'erase' ? 'Toca una línea para borrarla'
                 : tool === 'measure' ? (pendingCount === 0 ? 'Toca el punto de inicio' : 'Mantén presionado el 2.º punto para ver la medida (al soltar desaparece)')
-                : tool === 'iso' ? ['Toca la parte de arriba de la base', 'Toca la parte de abajo de la base', 'Toca hacia dónde apunta el vértice (a la derecha)'][pendingCount]
-                : tool === 'rect' ? ['Toca el extremo de arriba del cateto vertical', 'Toca el extremo de abajo del cateto vertical', 'Toca hasta dónde llega el cateto horizontal (arriba o abajo)'][pendingCount]
-                : tool === 'wedgeBull' || tool === 'wedgeBear' ? ['Línea 1: toca el inicio', 'Línea 1: toca el final', 'Línea 2: toca el inicio', 'Línea 2: toca el final'][pendingCount]
+                : tool === 'wedge' ? ['Línea 1: toca el inicio', 'Línea 1: toca el final', 'Línea 2: toca el inicio', 'Línea 2: toca el final'][pendingCount]
                 : tool === 'hs' ? ['Toca el hombro izquierdo', 'Toca el valle izquierdo (entre hombro y cabeza)', 'Toca la cabeza', 'Toca el valle derecho', 'Toca el hombro derecho'][pendingCount]
                 : tool === 'ray' ? (pendingCount === 0 ? 'Toca el punto de inicio' : 'Toca el segundo punto: el rayo sigue hacia la derecha')
                 : tool === 'fib' ? (pendingCount === 0 ? 'Toca el inicio del movimiento (un máximo o mínimo)' : 'Toca el final del movimiento')

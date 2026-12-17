@@ -12,10 +12,10 @@ import type {
 } from 'lightweight-charts'
 import type { CanvasRenderingTarget2D } from 'fancy-canvas'
 
-export type Tool = 'none' | 'ray' | 'channel' | 'iso' | 'rect' | 'wedgeBull' | 'wedgeBear' | 'hs' | 'fib' | 'measure' | 'erase'
+export type Tool = 'none' | 'ray' | 'channel' | 'wedge' | 'hs' | 'fib' | 'measure' | 'erase'
 
 // Cuántos puntos se tocan para terminar cada dibujo
-export const POINTS_NEEDED: Record<'ray' | 'channel' | 'iso' | 'rect' | 'wedgeBull' | 'wedgeBear' | 'hs' | 'fib', number> = { ray: 2, channel: 3, iso: 3, rect: 3, wedgeBull: 4, wedgeBear: 4, hs: 5, fib: 2 }
+export const POINTS_NEEDED: Record<'ray' | 'channel' | 'wedge' | 'hs' | 'fib', number> = { ray: 2, channel: 3, wedge: 4, hs: 5, fib: 2 }
 
 // Un punto del dibujo: la vela (tiempo) y el precio donde se tocó
 export type Anchor = { time: Time; price: number }
@@ -40,9 +40,10 @@ export const CHANNEL_COLOR = '#a78bfa'
 export const TRIANGLE_COLOR = '#fbbf24'
 export const HS_COLOR = '#f472b6'
 export const FIB_COLOR = '#38bdf8'
+export const WEDGE_COLOR = '#e5e7eb' // blanco: no se confunde con verde/rojo/amarillo de velas, TP, SL y posición
 export const FIB_LEVELS: { r: number; color: string }[] = [
-  { r: 0, color: '#9ca3af' }, { r: 0.236, color: '#f43f5e' }, { r: 0.382, color: '#f97316' }, { r: 0.5, color: '#eab308' },
-  { r: 0.618, color: '#22c55e' }, { r: 0.786, color: '#06b6d4' }, { r: 1, color: '#9ca3af' },
+  { r: 0, color: '#9ca3af' }, { r: 0.236, color: '#38bdf8' }, { r: 0.382, color: '#a78bfa' }, { r: 0.5, color: '#e5e7eb' },
+  { r: 0.618, color: '#f0abfc' }, { r: 0.786, color: '#22d3ee' }, { r: 1, color: '#9ca3af' },
 ]
 const GAP_UP = '34,197,94'
 const GAP_DOWN = '244,63,94'
@@ -65,15 +66,11 @@ export function buildDrawing(t: DrawTool, pts: Anchor[], id = ''): Drawing | nul
     case 'channel': return { id, kind: 'channel', p1: a, p2: b, p3: c }
     case 'fib': return { id, kind: 'fib', p1: a, p2: b }
     case 'hs': return { id, kind: 'hs', pts: pts.slice(0, 5) }
-    // Isósceles: base vertical (1.º y 2.º toque) y vértice a la derecha, justo a la mitad de la base
-    case 'iso': return { id, kind: 'triangle', label: 'Isósceles', p1: a, p2: { time: a.time, price: b.price }, p3: { time: c.time, price: (a.price + b.price) / 2 } }
-    // Rectángulo: cateto vertical (1.º y 2.º toque) y cateto horizontal; el 3.er toque decide si es plano arriba o abajo
-    case 'rect': {
-      const flat = Math.abs(c.price - a.price) <= Math.abs(c.price - b.price) ? a.price : b.price
-      return { id, kind: 'triangle', label: 'Rectángulo', p1: a, p2: { time: a.time, price: b.price }, p3: { time: c.time, price: flat } }
+    // Cuña: dos líneas de tendencia. Si suben (cuña ascendente) es bajista; si bajan (cuña descendente) es alcista.
+    case 'wedge': {
+      const slope = (u: Anchor, v: Anchor) => (timeToMs(v.time) >= timeToMs(u.time) ? v.price - u.price : u.price - v.price)
+      return { id, kind: 'wedge', bull: slope(a, b) + slope(c, d) < 0, p1: a, p2: b, p3: c, p4: d }
     }
-    case 'wedgeBull': return { id, kind: 'wedge', bull: true, p1: a, p2: b, p3: c, p4: d }
-    case 'wedgeBear': return { id, kind: 'wedge', bull: false, p1: a, p2: b, p3: c, p4: d }
   }
 }
 
@@ -205,7 +202,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     if (d.kind === 'wedge') {
       const q = this._poly([d.p1, d.p2, d.p3, d.p4])
       if (!q) return null
-      return Math.min(distToSeg(x, y, q[0], q[1]), distToSeg(x, y, q[2], q[3]))
+      return Math.min(distToSeg(x, y, q[0], q[1]), distToSeg(x, y, q[2], q[3]), distToSeg(x, y, q[0], q[2]), distToSeg(x, y, q[1], q[3]))
     }
     if (d.kind === 'fib') {
       const a = this._xy(d.p1)
@@ -230,9 +227,66 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     return dist
   }
 
+  // Velas del gráfico: sirven para poder dibujar más allá de la última vela (a la derecha)
+  private _lastIdx = -1
+  private _lastMs = 0
+  private _barMs = 86400000
+  private _lastTime: Time | null = null
+
+  setCandles(candles: { time: Time }[]): void {
+    const n = candles.length
+    this._lastIdx = n - 1
+    if (n === 0) return
+    this._lastTime = candles[n - 1].time
+    this._lastMs = timeToMs(this._lastTime)
+    const diffs: number[] = []
+    for (let i = Math.max(1, n - 20); i < n; i++) diffs.push(timeToMs(candles[i].time) - timeToMs(candles[i - 1].time))
+    diffs.sort((a, b) => a - b)
+    if (diffs.length) this._barMs = Math.max(diffs[Math.floor(diffs.length / 2)], 1)
+  }
+
+  private _fromMs(ms: number): Time {
+    const lt = this._lastTime
+    if (typeof lt === 'number') return Math.round(ms / 1000) as unknown as Time
+    if (typeof lt === 'string') return new Date(ms).toISOString().slice(0, 10) as unknown as Time
+    const d = new Date(ms)
+    return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() } as unknown as Time
+  }
+
+  // Posición horizontal (x en píxeles) → tiempo; si cae a la derecha de la última vela, lo calcula con el ancho de vela
+  xToTime(x: number): Time | null {
+    if (!this._chart) return null
+    const ts = this._chart.timeScale()
+    const t = ts.coordinateToTime(x)
+    if (t != null) return t
+    const L = ts.coordinateToLogical(x)
+    if (L == null || this._lastIdx < 0) return null
+    if ((L as number) > this._lastIdx) return this._fromMs(this._lastMs + ((L as number) - this._lastIdx) * this._barMs)
+    return null
+  }
+
+  // Tiempo → posición lógica (número de vela, con decimales si está a la derecha de la última)
+  logicalOf(t: Time): number | null {
+    if (!this._chart) return null
+    if (this._lastIdx >= 0 && timeToMs(t) > this._lastMs) return this._lastIdx + (timeToMs(t) - this._lastMs) / this._barMs
+    const i = this._chart.timeScale().timeToIndex(t, true)
+    return i == null ? null : (i as number)
+  }
+
+  private _x(t: Time): number | null {
+    if (!this._chart) return null
+    const ts = this._chart.timeScale()
+    const x = ts.timeToCoordinate(t)
+    if (x != null) return x as number
+    const L = this.logicalOf(t)
+    if (L == null) return null
+    const c = ts.logicalToCoordinate(L as any)
+    return c == null ? null : (c as number)
+  }
+
   private _xy(a: Anchor): Pt | null {
     if (!this._chart || !this._series) return null
-    const x = this._chart.timeScale().timeToCoordinate(a.time)
+    const x = this._x(a.time)
     const y = this._series.priceToCoordinate(a.price)
     return x == null || y == null ? null : { x: x as number, y: y as number }
   }
@@ -313,7 +367,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         const t = this.pendingTool as DrawTool
         const full = buildDrawing(t, pts)
         if (full) this._paintDrawing(ctx, full, 0.6)
-        else this._paintPolyline(ctx, pts, t === 'hs' ? HS_COLOR : t === 'channel' ? CHANNEL_COLOR : t === 'ray' ? RAY_COLOR : TRIANGLE_COLOR, 0.6)
+        else this._paintPolyline(ctx, pts, t === 'hs' ? HS_COLOR : t === 'channel' ? CHANNEL_COLOR : t === 'ray' ? RAY_COLOR : t === 'wedge' ? WEDGE_COLOR : TRIANGLE_COLOR, 0.6)
       }
 
       // 3b) Puntos ya tocados: círculos numerados (en H-C-H también dice qué es cada uno)
@@ -387,7 +441,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     if (d.kind === 'wedge') {
       const q = this._poly([d.p1, d.p2, d.p3, d.p4])
       if (!q) return
-      const col = d.bull ? '#22c55e' : '#f43f5e'
+      const col = WEDGE_COLOR
       const [a1, a2] = q[0].x <= q[1].x ? [q[0], q[1]] : [q[1], q[0]]
       const [b1, b2] = q[2].x <= q[3].x ? [q[2], q[3]] : [q[3], q[2]]
       ctx.save()
@@ -402,6 +456,12 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       ctx.beginPath()
       ctx.moveTo(a1.x, a1.y); ctx.lineTo(a2.x, a2.y)
       ctx.moveTo(b1.x, b1.y); ctx.lineTo(b2.x, b2.y)
+      ctx.stroke()
+      // Lados que cierran la cuña
+      ctx.lineWidth = 1.5
+      ctx.beginPath()
+      ctx.moveTo(a1.x, a1.y); ctx.lineTo(b1.x, b1.y)
+      ctx.moveTo(a2.x, a2.y); ctx.lineTo(b2.x, b2.y)
       ctx.stroke()
       ctx.fillStyle = col
       ctx.font = 'bold 10px sans-serif'
