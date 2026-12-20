@@ -32,23 +32,8 @@ function toDayKey(raw: unknown): string | null {
   return Number.isNaN(ms) ? null : new Date(ms).toISOString().slice(0, 10);
 }
 
-async function load(symbol: string, years: number): Promise<Result> {
-  const auth = await getWebullAccessToken();
-  if (auth.status !== "NORMAL") {
-    return {
-      status: 401,
-      body: { error: `Token Webull no está listo (status: ${auth.status})`, requires2FA: auth.requires2FA },
-    };
-  }
-
-  const path = "/market-data/fundamentals/income-statements/get";
-  const queryParams: Record<string, string> = {
-    symbol,
-    category: "US_STOCK",
-    type: "QUARTERLY",
-    count: String(Math.min(years * 4, MAX_YEARS * 4)),
-  };
-
+// GET firmado a Webull. ok=false con status/texto si falla; json en caso contrario.
+async function webullGet(path: string, queryParams: Record<string, string>, token: string) {
   const timestamp = generateTimestamp();
   const nonce = generateNonce();
 
@@ -66,7 +51,7 @@ async function load(symbol: string, years: number): Promise<Result> {
     headers: {
       Accept: "application/json",
       "x-app-key": WEBULL_APP_KEY!,
-      "x-access-token": auth.token,
+      "x-access-token": token,
       "x-timestamp": timestamp,
       "x-signature-version": "1.0",
       "x-signature-algorithm": "HMAC-SHA256",
@@ -80,37 +65,87 @@ async function load(symbol: string, years: number): Promise<Result> {
 
   if (!res.ok) {
     const text = (await res.text().catch(() => "")).slice(0, 200);
-    // Un 401/403 de Webull no se reenvía tal cual: el cliente lo confundiría con "token no listo" de esta app
-    return { status: res.status === 429 ? 429 : 502, body: { error: `Webull ${res.status}: ${text}` } };
+    return { ok: false as const, status: res.status, text };
+  }
+  return { ok: true as const, json: await res.json() };
+}
+
+type Div = { date: string; amount: number };
+
+// Suma los pagos que caen el mismo día (regular + especial), descarta fechas/montos inválidos y filtra por años
+function normalize(rows: { date: unknown; amount: unknown }[], cutoff: string): Div[] {
+  const byDay = new Map<string, number>();
+  for (const r of rows) {
+    const date = toDayKey(r.date);
+    const amount = r.amount != null ? parseFloat(String(r.amount)) : NaN;
+    if (!date || !Number.isFinite(amount) || amount <= 0 || date < cutoff) continue;
+    byDay.set(date, (byDay.get(date) ?? 0) + amount);
+  }
+  return Array.from(byDay.entries())
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([date, amount]) => ({ date, amount: parseFloat(amount.toFixed(6)) }));
+}
+
+async function load(symbol: string, years: number): Promise<Result> {
+  const auth = await getWebullAccessToken();
+  if (auth.status !== "NORMAL") {
+    return {
+      status: 401,
+      body: { error: `Token Webull no está listo (status: ${auth.status})`, requires2FA: auth.requires2FA },
+    };
   }
 
-  const raw = await res.json();
-  if (!Array.isArray(raw)) {
-    return { status: 502, body: { error: "Respuesta inesperada de Webull" } };
-  }
+  const base = { symbol, category: "US_STOCK" };
+  const [calRes, incRes] = await Promise.all([
+    // 1) Calendario de dividendos: pagos reales por ADR/acción en USD, con fecha ex-dividendo.
+    //    Es la fuente que sí trae empresas extranjeras (DEO, etc.) y las que pagan semestral.
+    webullGet("/market-data/fundamentals/dividend-calendars/list", base, auth.token).catch(() => null),
+    // 2) Respaldo: dps de los estados de resultados trimestrales (en moneda del reporte).
+    webullGet(
+      "/market-data/fundamentals/income-statements/get",
+      { ...base, type: "QUARTERLY", count: String(Math.min(years * 4, MAX_YEARS * 4)) },
+      auth.token
+    ).catch(() => null),
+  ]);
 
   const cutoff = new Date(Date.now() - years * 365 * 86400000).toISOString().slice(0, 10);
 
-  // Una fecha por trimestre (end_date = cierre del trimestre, NO la fecha de pago ni la ex-dividendo)
-  const byDay = new Map<string, number>();
-  for (const q of raw) {
-    const date = toDayKey(q?.end_date);
-    const amount = q?.dps != null ? parseFloat(q.dps) : NaN;
-    if (!date || !Number.isFinite(amount) || amount <= 0 || date < cutoff) continue;
-    if (!byDay.has(date)) byDay.set(date, amount);
+  const fromCalendar: Div[] =
+    calRes && calRes.ok && Array.isArray(calRes.json)
+      ? normalize(calRes.json.map((r: any) => ({ date: r?.ex_div_date, amount: r?.amount })), cutoff)
+      : [];
+
+  // Se descartan fechas futuras del calendario: la gráfica es historial, no anuncios
+  const today = new Date().toISOString().slice(0, 10);
+  const calendarPast = fromCalendar.filter((d) => d.date <= today);
+
+  const fromIncome: Div[] =
+    incRes && incRes.ok && Array.isArray(incRes.json)
+      ? normalize(incRes.json.map((q: any) => ({ date: q?.end_date, amount: q?.dps })), cutoff)
+      : [];
+
+  // Si las dos fuentes fallaron (no solo vinieron vacías) se informa el error en vez de "sin dividendos"
+  const calFailed = !calRes || !calRes.ok;
+  const incFailed = !incRes || !incRes.ok;
+  if (calFailed && incFailed) {
+    const f = incRes && !incRes.ok ? incRes : calRes && !calRes.ok ? calRes : null;
+    return {
+      status: f && f.status === 429 ? 429 : 502,
+      body: { error: f ? `Webull ${f.status}: ${f.text}` : "No se pudo consultar Webull" },
+    };
   }
 
-  const dividends = Array.from(byDay.entries())
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([date, amount]) => ({ date, amount }));
+  // Gana la fuente con más pagos dentro del periodo: así lo que ya funcionaba (dps trimestral largo)
+  // no empeora si el calendario solo trae unos pocos pagos recientes.
+  const useCalendar = calendarPast.length > fromIncome.length;
+  const dividends = useCalendar ? calendarPast : fromIncome;
 
-  return { status: 200, body: { symbol, years, dividends } };
+  return { status: 200, body: { symbol, years, source: useCalendar ? "dividend-calendar" : "income-statement-dps", dividends } };
 }
 
 // GET /api/dividends?symbol=BX&years=10
-// Historial de dividendos vía Webull income-statements (campo "dps" — dividendos
-// por acción, trimestral). Finnhub bloquea /stock/dividend en el plan gratuito
-// ("You don't have access to this resource"), así que usamos Webull en su lugar.
+// Historial de dividendos vía Webull: calendario de dividendos (ex_div_date + amount) y, como
+// respaldo, income-statements (campo "dps"). Finnhub bloquea /stock/dividend en el plan gratuito.
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = request.nextUrl;
@@ -142,7 +177,7 @@ export async function GET(request: NextRequest) {
         pending = load(symbol, years)
           .then((r) => {
             // Solo se guardan respuestas buenas: un error o un token no listo no se queda pegado en caché
-            if (r.status === 200) {
+            if (r.status === 200 && r.body.dividends.length > 0) {
               cache.set(key, { expires: Date.now() + TTL_MS, data: r });
               while (cache.size > MAX_ENTRIES) cache.delete(cache.keys().next().value as string);
             }
