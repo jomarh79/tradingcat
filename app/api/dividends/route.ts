@@ -119,10 +119,26 @@ async function load(symbol: string, years: number): Promise<Result> {
   const today = new Date().toISOString().slice(0, 10);
   const calendarPast = fromCalendar.filter((d) => d.date <= today);
 
-  const fromIncome: Div[] =
-    incRes && incRes.ok && Array.isArray(incRes.json)
-      ? normalize(incRes.json.map((q: any) => ({ date: q?.end_date, amount: q?.dps })), cutoff)
-      : [];
+  // dps viene en la moneda del reporte (INFY en rupias, NVO en coronas...) y el precio de la gráfica es el del ADR en USD:
+  // mezclarlos daba rendimientos de 200%. Solo se usa dps si Webull dice que está en USD (o no dice moneda) y,
+  // cuando hay calendario, si su orden de magnitud coincide con el de los pagos reales por ADR.
+  const incomeRows: any[] = incRes && incRes.ok && Array.isArray(incRes.json) ? incRes.json : [];
+  const incomeNonUsd = incomeRows.some((q: any) => {
+    const c = String(q?.currency ?? q?.currency_code ?? "").trim().toUpperCase();
+    return c !== "" && c !== "USD";
+  });
+  let fromIncome: Div[] = incomeNonUsd
+    ? []
+    : normalize(incomeRows.map((q: any) => ({ date: q?.end_date, amount: q?.dps })), cutoff);
+
+  const median = (xs: number[]) => {
+    const a = [...xs].sort((x, y) => x - y);
+    return a.length ? a[Math.floor(a.length / 2)] : 0;
+  };
+  if (fromIncome.length && calendarPast.length) {
+    const ratio = median(fromIncome.map((d) => d.amount)) / median(calendarPast.map((d) => d.amount));
+    if (ratio > 3 || ratio < 1 / 3) fromIncome = []; // otra moneda o razón ADR distinta: no es comparable con el precio
+  }
 
   // Si las dos fuentes fallaron (no solo vinieron vacías) se informa el error en vez de "sin dividendos"
   const calFailed = !calRes || !calRes.ok;
@@ -140,7 +156,7 @@ async function load(symbol: string, years: number): Promise<Result> {
   const useCalendar = calendarPast.length > fromIncome.length;
   const dividends = useCalendar ? calendarPast : fromIncome;
 
-  return { status: 200, body: { symbol, years, source: useCalendar ? "dividend-calendar" : "income-statement-dps", dividends } };
+  return { status: 200, body: { symbol, years, source: useCalendar ? "dividend-calendar" : "income-statement-dps", incomeNonUsd, dividends } };
 }
 
 // GET /api/dividends?symbol=BX&years=10
