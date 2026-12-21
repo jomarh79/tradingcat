@@ -208,6 +208,35 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     return best ? best.id : null
   }
 
+  // Id de la flecha más cercana al punto (para arrastrarla), o null
+  findArrowNear(x: number, y: number, tolerance = 14): string | null {
+    let best: { id: string; d: number } | null = null
+    for (const d of this.drawings) {
+      if (d.kind !== 'arrow') continue
+      const a = this._xy(d.p1)
+      const b = this._xy(d.p2)
+      if (!a || !b) continue
+      const dist = distToSeg(x, y, a, b)
+      if (dist <= tolerance && (!best || dist < best.d)) best = { id: d.id, d: dist }
+    }
+    return best ? best.id : null
+  }
+
+  // Mueve una flecha dx/dy píxeles conservando su largo y su altura (se calcula siempre desde la posición original)
+  translateArrow(base: { p1: Anchor; p2: Anchor }, dx: number, dy: number): { p1: Anchor; p2: Anchor } | null {
+    if (!this._series) return null
+    const mv = (a: Anchor): Anchor | null => {
+      const q = this._xy(a)
+      if (!q) return null
+      const time = this.xToTime(q.x + dx)
+      const price = this._series!.coordinateToPrice(q.y + dy)
+      return time && price != null ? { time, price: price as number } : null
+    }
+    const p1 = mv(base.p1)
+    const p2 = mv(base.p2)
+    return p1 && p2 ? { p1, p2 } : null
+  }
+
   private _distance(d: Drawing, x: number, y: number): number | null {
     if (d.kind === 'ray' || d.kind === 'channel') {
       const ln = this._lines(d.p1, d.p2, d.kind === 'channel' ? d.p3 : null)

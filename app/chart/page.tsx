@@ -1025,7 +1025,76 @@ const projection = useMemo(() => {
       window.addEventListener('pointercancel', onUp)
     }
 
+    // ── Mover flechas: sin herramienta activa, arrastrar una flecha la traslada completa (mismo largo y altura) ──
+    let dragId: string | null = null
+    let dragBase: { p1: Anchor; p2: Anchor } | null = null
+    let dragStart = { x: 0, y: 0 }
+    let dragMoved: { p1: Anchor; p2: Anchor } | null = null
+    const restoreChart = () => {
+      try {
+        chart.applyOptions({
+          handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: !isMobile },
+          handleScale: true,
+        })
+      } catch { /* el gráfico ya no existe */ }
+    }
+    const withMoved = (list: Drawing[]) =>
+      list.map(v => (v.id === dragId && v.kind === 'arrow' && dragMoved ? { ...v, ...dragMoved } : v))
+    const onArrowDown = (e: PointerEvent) => {
+      if (!el) return
+      const { x, y } = rel(e)
+      const id = prim.findArrowNear(x, y)
+      const d = id ? drawings.find(v => v.id === id) : null
+      if (!id || !d || d.kind !== 'arrow') return
+      dragId = id
+      dragBase = { p1: d.p1, p2: d.p2 }
+      dragStart = { x, y }
+      dragMoved = null
+      chart.applyOptions({ handleScroll: false, handleScale: false }) // para que el gráfico no se desplace mientras se arrastra
+      el.style.cursor = 'grabbing'
+    }
+    const onArrowMove = (e: PointerEvent) => {
+      if (!el) return
+      const { x, y } = rel(e)
+      if (dragId && dragBase) {
+        const moved = prim.translateArrow(dragBase, x - dragStart.x, y - dragStart.y)
+        if (moved) {
+          dragMoved = moved
+          prim.drawings = withMoved(drawings)
+          prim.refresh()
+        }
+        return
+      }
+      el.style.cursor = prim.findArrowNear(x, y) ? 'grab' : ''
+    }
+    const onArrowUp = () => {
+      if (!dragId) return
+      const moved = dragMoved
+      const id = dragId
+      dragId = null
+      dragBase = null
+      dragMoved = null
+      if (el) el.style.cursor = ''
+      restoreChart()
+      if (moved) setDrawings(prev => prev.map(v => (v.id === id && v.kind === 'arrow' ? { ...v, ...moved } : v)))
+    }
+    const arrowDragOn = tool === 'none' && !!el
+    if (arrowDragOn && el) {
+      el.addEventListener('pointerdown', onArrowDown, true) // en captura: se desactiva el desplazamiento antes de que el gráfico lo inicie
+      window.addEventListener('pointermove', onArrowMove)
+      window.addEventListener('pointerup', onArrowUp)
+      window.addEventListener('pointercancel', onArrowUp)
+    }
+
     return () => {
+      if (arrowDragOn && el) {
+        el.removeEventListener('pointerdown', onArrowDown, true)
+        window.removeEventListener('pointermove', onArrowMove)
+        window.removeEventListener('pointerup', onArrowUp)
+        window.removeEventListener('pointercancel', onArrowUp)
+        el.style.cursor = ''
+        if (dragId) restoreChart()
+      }
       if (measureOn && el) {
         el.removeEventListener('pointerdown', onDown)
         el.removeEventListener('pointermove', onPtrMove)
