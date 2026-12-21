@@ -1406,6 +1406,7 @@ useEffect(() => {
               <button onClick={() => setTool(t => (t === 'wedge' ? 'none' : 'wedge'))} style={fb(tool === 'wedge')}>Cuña</button>
               <button onClick={() => setTool(t => (t === 'hs' ? 'none' : 'hs'))} style={fb(tool === 'hs')}>H-C-H</button>
               <button onClick={() => setTool(t => (t === 'fib' ? 'none' : 'fib'))} style={fb(tool === 'fib')}>Fibonacci</button>
+              <button onClick={() => setTool(t => (t === 'arrow' ? 'none' : 'arrow'))} style={fb(tool === 'arrow')}>Flecha</button>
               <button onClick={() => setTool(t => (t === 'measure' ? 'none' : 'measure'))} style={fb(tool === 'measure')}>Medir</button>
               <button onClick={() => setTool(t => (t === 'erase' ? 'none' : 'erase'))} style={fb(tool === 'erase')}>Borrar</button>
             </>
@@ -1418,6 +1419,7 @@ useEffect(() => {
                 : tool === 'hs' ? ['Toca el hombro izquierdo', 'Toca el valle izquierdo (entre hombro y cabeza)', 'Toca la cabeza', 'Toca el valle derecho', 'Toca el hombro derecho'][pendingCount]
                 : tool === 'ray' ? (pendingCount === 0 ? 'Toca el punto de inicio' : 'Toca el segundo punto: el rayo sigue hacia la derecha')
                 : tool === 'fib' ? (pendingCount === 0 ? 'Toca el inicio del movimiento (un máximo o mínimo)' : 'Toca el final del movimiento')
+                : tool === 'arrow' ? (pendingCount === 0 ? 'Toca el inicio de la flecha (p. ej. la base de la cuña)' : 'Toca el final de la flecha (p. ej. el objetivo desde la ruptura)')
                 : pendingCount === 0 ? 'Toca el primer punto de la línea'
                 : pendingCount === 1 ? 'Toca el segundo punto de la línea'
                 : 'Toca un punto del lado opuesto para fijar el ancho del canal'}

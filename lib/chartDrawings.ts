@@ -12,10 +12,10 @@ import type {
 } from 'lightweight-charts'
 import type { CanvasRenderingTarget2D } from 'fancy-canvas'
 
-export type Tool = 'none' | 'ray' | 'channel' | 'wedge' | 'hs' | 'fib' | 'measure' | 'erase'
+export type Tool = 'none' | 'ray' | 'channel' | 'wedge' | 'hs' | 'fib' | 'arrow' | 'measure' | 'erase'
 
 // Cuántos puntos se tocan para terminar cada dibujo
-export const POINTS_NEEDED: Record<'ray' | 'channel' | 'wedge' | 'hs' | 'fib', number> = { ray: 2, channel: 3, wedge: 4, hs: 5, fib: 2 }
+export const POINTS_NEEDED: Record<'ray' | 'channel' | 'wedge' | 'hs' | 'fib' | 'arrow', number> = { ray: 2, channel: 3, wedge: 4, hs: 5, fib: 2, arrow: 2 }
 
 // Un punto del dibujo: la vela (tiempo) y el precio donde se tocó
 export type Anchor = { time: Time; price: number }
@@ -30,6 +30,8 @@ export type Drawing =
   | { id: string; kind: 'hs'; pts: Anchor[] }
   // Retroceso de Fibonacci: 0 en el 2.º punto, 1 en el 1.er punto
   | { id: string; kind: 'fib'; p1: Anchor; p2: Anchor }
+  // Flecha libre: sirve para trasladar una altura (p. ej. la apertura de una cuña) al punto de ruptura. Verde si sube, roja si baja; muestra % y $.
+  | { id: string; kind: 'arrow'; p1: Anchor; p2: Anchor }
 
 export type Gap = { time: Time; top: number; bottom: number; up: boolean; pct: number }
 
@@ -78,6 +80,7 @@ export function buildDrawing(t: DrawTool, pts: Anchor[], id = ''): Drawing | nul
     case 'ray': return { id, kind: 'ray', p1: a, p2: b }
     case 'channel': return { id, kind: 'channel', p1: a, p2: b, p3: c }
     case 'fib': return { id, kind: 'fib', p1: a, p2: b }
+    case 'arrow': return { id, kind: 'arrow', p1: a, p2: b }
     case 'hs': return { id, kind: 'hs', pts: pts.slice(0, 5) }
     // Cuña: dos líneas de tendencia. Si suben (cuña ascendente) es bajista; si bajan (cuña descendente) es alcista.
     case 'wedge': {
@@ -221,6 +224,11 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         distToSeg(x, y, g.a1, end(g.a2)), distToSeg(x, y, g.b1, end(g.b2)), distToSeg(x, y, g.a1, g.b1),
         g.apex ? Infinity : distToSeg(x, y, g.a2, g.b2),
       )
+    }
+    if (d.kind === 'arrow') {
+      const a = this._xy(d.p1)
+      const b = this._xy(d.p2)
+      return a && b ? distToSeg(x, y, a, b) : null
     }
     if (d.kind === 'fib') {
       const a = this._xy(d.p1)
@@ -445,6 +453,42 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       const last = first === d.p1 ? d.p2 : d.p1
       const channelColor = last.price >= first.price ? CHANNEL_UP : CHANNEL_DOWN
       if (ln) this._paintLines(ctx, ln, colorOverride || (d.kind === 'channel' ? channelColor : RAY_COLOR), alpha)
+      return
+    }
+    if (d.kind === 'arrow') {
+      const a = this._xy(d.p1)
+      const b = this._xy(d.p2)
+      if (!a || !b) return
+      const up = d.p2.price >= d.p1.price
+      const col = up ? '#22c55e' : '#f43f5e'
+      const ang = Math.atan2(b.y - a.y, b.x - a.x)
+      const head = 13
+      ctx.save()
+      ctx.globalAlpha = alpha
+      ctx.strokeStyle = col
+      ctx.fillStyle = col
+      ctx.lineWidth = 2.5
+      ctx.lineCap = 'round'
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x - Math.cos(ang) * head * 0.6, b.y - Math.sin(ang) * head * 0.6); ctx.stroke()
+      ctx.beginPath()
+      ctx.moveTo(b.x, b.y)
+      ctx.lineTo(b.x - head * Math.cos(ang - 0.42), b.y - head * Math.sin(ang - 0.42))
+      ctx.lineTo(b.x - head * Math.cos(ang + 0.42), b.y - head * Math.sin(ang + 0.42))
+      ctx.closePath(); ctx.fill()
+      ctx.beginPath(); ctx.arc(a.x, a.y, 3.5, 0, Math.PI * 2); ctx.fill()
+      // Etiqueta con lo que mide la flecha, junto a la punta
+      const diff = d.p2.price - d.p1.price
+      const pct = d.p1.price !== 0 ? (diff / d.p1.price) * 100 : 0
+      const sg = diff >= 0 ? '+' : '-'
+      const text = `${sg}${Math.abs(pct).toFixed(2)}% · ${sg}$${Math.abs(diff).toFixed(2)} → $${d.p2.price.toFixed(2)}`
+      ctx.font = 'bold 11px sans-serif'
+      ctx.textAlign = 'center'
+      ctx.lineWidth = 3
+      ctx.strokeStyle = '#000'
+      const ty = up ? b.y - 10 : b.y + 18
+      ctx.strokeText(text, b.x, ty)
+      ctx.fillText(text, b.x, ty)
+      ctx.restore()
       return
     }
     if (d.kind === 'fib') {
