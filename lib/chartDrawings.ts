@@ -288,8 +288,13 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
   private _barMs = 86400000
   private _lastTime: Time | null = null
 
-  setCandles(candles: { time: Time }[]): void {
+  private _hl: { high: number; low: number }[] = []
+  private _touchCache = new Map<string, { start: Time; base: number; par: number | null } | null>()
+
+  setCandles(candles: { time: Time; high?: number; low?: number }[]): void {
     const n = candles.length
+    this._hl = candles.map(c => ({ high: Number(c.high), low: Number(c.low) }))
+    this._touchCache.clear()
     this._lastIdx = n - 1
     if (n === 0) return
     this._lastTime = candles[n - 1].time
@@ -474,6 +479,61 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     return { a1, a2, b1, b2, apex }
   }
 
+  // Cuenta los toques de una línea (y de su paralela en el canal). Una vela toca si su rango [mínimo, máximo] llega a ±1 % del precio de la línea
+  // en esa vela. Va desde el punto inicial (el más a la izquierda) hasta la última vela; velas seguidas pegadas a la línea cuentan como un solo toque.
+  private _touches(p1: Anchor, p2: Anchor, p3: Anchor | null): { start: Time; base: number; par: number | null } | null {
+    if (!this._hl.length) return null
+    const key = `${String(p1.time)}|${p1.price}|${String(p2.time)}|${p2.price}|${p3 ? `${String(p3.time)}|${p3.price}` : ''}`
+    if (this._touchCache.has(key)) return this._touchCache.get(key)!
+    const L1 = this.logicalOf(p1.time)
+    const L2 = this.logicalOf(p2.time)
+    let out: { start: Time; base: number; par: number | null } | null = null
+    if (L1 != null && L2 != null && L1 !== L2) {
+      const [a, b] = L1 < L2 ? [{ L: L1, p: p1 }, { L: L2, p: p2 }] : [{ L: L2, p: p2 }, { L: L1, p: p1 }]
+      const slope = (b.p.price - a.p.price) / (b.L - a.L)
+      const baseAt = (L: number) => a.p.price + slope * (L - a.L)
+      let offset: number | null = null
+      if (p3) {
+        const L3 = this.logicalOf(p3.time)
+        if (L3 != null) offset = p3.price - baseAt(L3)
+      }
+      const count = (off: number): number => {
+        let n = 0
+        let inTouch = false
+        for (let i = Math.max(0, Math.ceil(a.L)); i < this._hl.length; i++) {
+          const { high, low } = this._hl[i]
+          const line = baseAt(i) + off
+          const touching = Number.isFinite(high) && Number.isFinite(low) && low <= line * 1.01 && high >= line * 0.99
+          if (touching && !inTouch) n++
+          inTouch = touching
+        }
+        return n
+      }
+      out = { start: a.p.time, base: count(0), par: offset == null ? null : count(offset) }
+    }
+    this._touchCache.set(key, out)
+    return out
+  }
+
+  private _paintTouchLabel(ctx: CanvasRenderingContext2D, ln: Lines, color: string, alpha: number, t: { start: Time; base: number; par: number | null }): void {
+    const MES = ['ene', 'feb', 'mzo', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
+    const dt = new Date(timeToMs(t.start))
+    const fecha = `${String(dt.getUTCDate()).padStart(2, '0')}-${MES[dt.getUTCMonth()]}-${String(dt.getUTCFullYear()).slice(2)}`
+    const text = `${fecha} / ${t.base}${t.par != null ? `/${t.par}` : ''}`
+    ctx.save()
+    ctx.globalAlpha = alpha
+    ctx.font = 'bold 11px sans-serif'
+    ctx.textAlign = 'left'
+    ctx.lineWidth = 3
+    ctx.strokeStyle = '#000'
+    const x = Math.max(ln.base.x1 + 4, 4)
+    const y = Math.max(ln.base.y1 - 8, 12)
+    ctx.strokeText(text, x, y)
+    ctx.fillStyle = color
+    ctx.fillText(text, x, y)
+    ctx.restore()
+  }
+
   private _paintDrawing(ctx: CanvasRenderingContext2D, d: Drawing, alpha: number, colorOverride?: string): void {
     if (d.kind === 'ray' || d.kind === 'channel') {
       const ln = this._lines(d.p1, d.p2, d.kind === 'channel' ? d.p3 : null)
@@ -481,7 +541,12 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       const first = timeToMs(d.p1.time) <= timeToMs(d.p2.time) ? d.p1 : d.p2
       const last = first === d.p1 ? d.p2 : d.p1
       const channelColor = last.price >= first.price ? CHANNEL_UP : CHANNEL_DOWN
-      if (ln) this._paintLines(ctx, ln, colorOverride || (d.kind === 'channel' ? channelColor : RAY_COLOR), alpha)
+      const lineColor = colorOverride || (d.kind === 'channel' ? channelColor : RAY_COLOR)
+      if (ln) {
+        this._paintLines(ctx, ln, lineColor, alpha)
+        const tq = this._touches(d.p1, d.p2, d.kind === 'channel' ? d.p3 : null)
+        if (tq) this._paintTouchLabel(ctx, ln, lineColor, alpha, tq)
+      }
       return
     }
     if (d.kind === 'arrow') {
