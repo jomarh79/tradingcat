@@ -515,10 +515,64 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     return out
   }
 
-  private _paintTouchLabel(ctx: CanvasRenderingContext2D, ln: Lines, color: string, alpha: number, t: { start: Time; base: number; par: number | null }): void {
+  // 'dd-mmm-aa' en español (marzo = 'mzo')
+  private _fecha(t: Time): string {
     const MES = ['ene', 'feb', 'mzo', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
-    const dt = new Date(timeToMs(t.start))
-    const fecha = `${String(dt.getUTCDate()).padStart(2, '0')}-${MES[dt.getUTCMonth()]}-${String(dt.getUTCFullYear()).slice(2)}`
+    const dt = new Date(timeToMs(t))
+    return `${String(dt.getUTCDate()).padStart(2, '0')}-${MES[dt.getUTCMonth()]}-${String(dt.getUTCFullYear()).slice(2)}`
+  }
+
+  // Toques de las dos líneas de la cuña, desde su punto más a la izquierda hasta el vértice (o la última vela si no convergen).
+  // Devuelve [línea de arriba, línea de abajo] según su precio en el inicio. Mismo criterio de toque que el rayo: ±1 % y velas seguidas = 1.
+  private _wedgeTouches(d: Extract<Drawing, { kind: 'wedge' }>): { start: Time; upper: number; lower: number } | null {
+    if (!this._hl.length) return null
+    const key = `w|${[d.p1, d.p2, d.p3, d.p4].map(a => `${String(a.time)}|${a.price}`).join('|')}`
+    if (this._touchCache.has(key)) return this._touchCache.get(key) as any
+    const anchors = [d.p1, d.p2, d.p3, d.p4]
+    const Ls = anchors.map(a => this.logicalOf(a.time))
+    let out: { start: Time; upper: number; lower: number } | null = null
+    if (Ls.every(l => l != null)) {
+      const L = Ls as number[]
+      const startL = Math.min(...L)
+      const start = anchors[L.indexOf(startL)].time
+      const line = (a: Anchor, La: number, b: Anchor, Lb: number) => {
+        if (La === Lb) return null
+        const slope = (b.price - a.price) / (Lb - La)
+        return { slope, at: (x: number) => a.price + slope * (x - La) }
+      }
+      const A = line(d.p1, L[0], d.p2, L[1])
+      const B = line(d.p3, L[2], d.p4, L[3])
+      if (A && B) {
+        // Vértice en posición lógica: donde las dos líneas valen lo mismo (solo cuenta si queda a la derecha de los puntos)
+        let endL = this._hl.length - 1
+        if (Math.abs(A.slope - B.slope) > 1e-12) {
+          const x = (B.at(0) - A.at(0)) / (A.slope - B.slope)
+          if (x > Math.max(...L)) endL = Math.min(endL, Math.floor(x))
+        }
+        const count = (ln: { at: (x: number) => number }): number => {
+          let n = 0
+          let inTouch = false
+          for (let i = Math.max(0, Math.ceil(startL)); i <= endL; i++) {
+            const { high, low } = this._hl[i]
+            const price = ln.at(i)
+            const touching = Number.isFinite(high) && Number.isFinite(low) && low <= price * 1.01 && high >= price * 0.99
+            if (touching && !inTouch) n++
+            inTouch = touching
+          }
+          return n
+        }
+        const nA = count(A)
+        const nB = count(B)
+        const aIsUpper = A.at(startL) >= B.at(startL)
+        out = { start, upper: aIsUpper ? nA : nB, lower: aIsUpper ? nB : nA }
+      }
+    }
+    this._touchCache.set(key, out as any)
+    return out
+  }
+
+  private _paintTouchLabel(ctx: CanvasRenderingContext2D, ln: Lines, color: string, alpha: number, t: { start: Time; base: number; par: number | null }): void {
+    const fecha = this._fecha(t.start)
     const text = `${fecha} / ${t.base}${t.par != null ? `/${t.par}` : ''}`
     ctx.save()
     ctx.globalAlpha = alpha
@@ -666,7 +720,9 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       ctx.fillStyle = col
       ctx.font = 'bold 10px sans-serif'
       ctx.textAlign = 'center'
-      ctx.fillText(d.bull ? 'Cuña alcista' : 'Cuña bajista', (a1.x + a2.x + b1.x + b2.x) / 4, Math.min(a1.y, a2.y, b1.y, b2.y) - 8)
+      const wt = this._wedgeTouches(d)
+      const wedgeTitle = `${d.bull ? 'Cuña alcista' : 'Cuña bajista'}${wt ? ` ${this._fecha(wt.start)} ${wt.upper}/${wt.lower}` : ''}`
+      ctx.fillText(wedgeTitle, (a1.x + a2.x + b1.x + b2.x) / 4, Math.min(a1.y, a2.y, b1.y, b2.y) - 8)
       ctx.restore()
       return
     }
