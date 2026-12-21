@@ -45,8 +45,21 @@ export const FIB_LEVELS: { r: number; color: string }[] = [
   { r: 0, color: '#9ca3af' }, { r: 0.236, color: '#38bdf8' }, { r: 0.382, color: '#a78bfa' }, { r: 0.5, color: '#e5e7eb' },
   { r: 0.618, color: '#f0abfc' }, { r: 0.786, color: '#22d3ee' }, { r: 1, color: '#9ca3af' },
 ]
-const GAP_UP = '34,197,94'
-const GAP_DOWN = '244,63,94'
+// Verde = alcista, rojo = bajista; la intensidad distingue la figura (canal suave, cuña media, H-C-H fuerte)
+const GAP_UP = '34,197,94'    // regla de medición: sube = verde
+const GAP_DOWN = '244,63,94'  // regla de medición: baja = rojo
+// Gaps con los colores invertidos: el alcista (queda debajo del precio, como soporte por rellenar) va en rojo y el bajista en verde
+const GAP_ALCISTA_RGB = '244,63,94'
+const GAP_BAJISTA_RGB = '34,197,94'
+const CHANNEL_UP = '#86efac'
+const CHANNEL_DOWN = '#fda4af'
+const WEDGE_BULL = '#22c55e'
+const WEDGE_BEAR = '#f43f5e'
+const HS_BULL = '#16a34a'   // H-C-H invertido (alcista)
+const HS_BEAR = '#dc2626'   // H-C-H normal (bajista)
+// Golden pocket de Fibonacci: entre 0.618 y 0.65
+const GOLDEN_POCKET: [number, number] = [0.618, 0.65]
+const GOLDEN_COLOR = '#facc15'
 
 // Tiempo de la librería (segundos, 'aaaa-mm-dd' o {year,month,day}) → milisegundos
 export function timeToMs(t: Time): number {
@@ -349,7 +362,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         const yBot = this._series.priceToCoordinate(g.bottom)
         if (x0 == null || yTop == null || yBot == null) continue
         const left = Math.max(x0 as number, 0)
-        const rgb = g.up ? GAP_UP : GAP_DOWN
+        const rgb = g.up ? GAP_ALCISTA_RGB : GAP_BAJISTA_RGB
         ctx.fillStyle = `rgba(${rgb},0.16)`
         ctx.fillRect(left, yTop as number, mediaSize.width - left, (yBot as number) - (yTop as number))
         ctx.strokeStyle = `rgba(${rgb},0.55)`
@@ -427,7 +440,11 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
   private _paintDrawing(ctx: CanvasRenderingContext2D, d: Drawing, alpha: number, colorOverride?: string): void {
     if (d.kind === 'ray' || d.kind === 'channel') {
       const ln = this._lines(d.p1, d.p2, d.kind === 'channel' ? d.p3 : null)
-      if (ln) this._paintLines(ctx, ln, colorOverride || (d.kind === 'channel' ? CHANNEL_COLOR : RAY_COLOR), alpha)
+      // Canal: verde si sube (alcista), rojo si baja (bajista). El rayo conserva su color.
+      const first = timeToMs(d.p1.time) <= timeToMs(d.p2.time) ? d.p1 : d.p2
+      const last = first === d.p1 ? d.p2 : d.p1
+      const channelColor = last.price >= first.price ? CHANNEL_UP : CHANNEL_DOWN
+      if (ln) this._paintLines(ctx, ln, colorOverride || (d.kind === 'channel' ? channelColor : RAY_COLOR), alpha)
       return
     }
     if (d.kind === 'fib') {
@@ -439,13 +456,17 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       const yAt = (r: number) => b.y + (a.y - b.y) * r
       const priceAt = (r: number) => d.p2.price + (d.p1.price - d.p2.price) * r
       ctx.save()
-      // Bandas suaves entre niveles
-      for (let i = 0; i < FIB_LEVELS.length - 1; i++) {
-        ctx.globalAlpha = alpha * 0.07
-        ctx.fillStyle = FIB_LEVELS[i + 1].color
-        const y1 = yAt(FIB_LEVELS[i].r)
-        const y2 = yAt(FIB_LEVELS[i + 1].r)
+      // Único relleno: el golden pocket (0.618–0.65) en amarillo
+      {
+        const y1 = yAt(GOLDEN_POCKET[0])
+        const y2 = yAt(GOLDEN_POCKET[1])
+        ctx.globalAlpha = alpha * 0.28
+        ctx.fillStyle = GOLDEN_COLOR
         ctx.fillRect(left, Math.min(y1, y2), right - left, Math.abs(y2 - y1))
+        ctx.globalAlpha = alpha * 0.9
+        ctx.strokeStyle = GOLDEN_COLOR
+        ctx.lineWidth = 1
+        ctx.beginPath(); ctx.moveTo(left, y2); ctx.lineTo(right, y2); ctx.stroke()
       }
       ctx.globalAlpha = alpha
       ctx.font = 'bold 10px sans-serif'
@@ -468,7 +489,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     if (d.kind === 'wedge') {
       const g = this._wedgeGeom(d)
       if (!g) return
-      const col = WEDGE_COLOR
+      const col = d.bull ? WEDGE_BULL : WEDGE_BEAR
       const { a1, a2, b1, b2, apex } = g
       ctx.save()
       // Relleno: la cuña completa hasta el vértice donde se juntan las dos líneas
@@ -539,11 +560,13 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     // Hombro-cabeza-hombro
     const pts = this._poly(d.pts)
     if (!pts || pts.length < 5) return
-    this._paintPolyline(ctx, pts, HS_COLOR, alpha)
+    // Invertido (cabeza más baja que los valles) = alcista, verde. Normal = bajista, rojo.
+    const hsCol = d.pts[2].price < (d.pts[1].price + d.pts[3].price) / 2 ? HS_BULL : HS_BEAR
+    this._paintPolyline(ctx, pts, hsCol, alpha)
     const neck = this._neckline(pts)
     ctx.save()
     ctx.globalAlpha = alpha
-    ctx.strokeStyle = HS_COLOR
+    ctx.strokeStyle = hsCol
     if (neck) {
       ctx.lineWidth = 1.5
       ctx.setLineDash([6, 5])
@@ -555,7 +578,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     }
     // Etiquetas: arriba del punto si es un pico, abajo si es un valle (por si el patrón es invertido)
     const valleysY = (pts[1].y + pts[3].y) / 2
-    ctx.fillStyle = HS_COLOR
+    ctx.fillStyle = hsCol
     ;[pts[1], pts[3]].forEach(v => { ctx.beginPath(); ctx.arc(v.x, v.y, 3, 0, Math.PI * 2); ctx.fill() })
     ctx.font = 'bold 10px sans-serif'
     ctx.textAlign = 'center'
