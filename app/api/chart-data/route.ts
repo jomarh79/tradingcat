@@ -136,7 +136,7 @@ export async function GET(request: Request) {
 
     // TwelveData regresa del más reciente al más antiguo: se recorta (diario) y se invierte para orden cronológico
     const values: any[] = isDaily ? data.values.slice(0, DAILY_CHART_CANDLES) : data.values
-    const candles = [...values]
+        const rawCandles = [...values]
       .reverse()
       .map((v: any) => ({
         time: toUnixSeconds(v.datetime),
@@ -146,7 +146,13 @@ export async function GET(request: Request) {
         close: parseFloat(v.close),
         volume: v.volume ? parseFloat(v.volume) : 0,
       }))
-      .filter(c => !isNaN(c.close))
+      .filter(c => Number.isFinite(c.time) && [c.open, c.high, c.low, c.close].every(Number.isFinite))
+
+    // La librería de gráficas falla (pantalla en blanco) si hay dos velas con la misma hora o fuera de orden:
+    // si TwelveData repite una vela, se queda la última, y todo se ordena por tiempo.
+    const byTime = new Map<number, (typeof rawCandles)[number]>()
+    for (const c of rawCandles) byTime.set(c.time, c)
+    const candles = Array.from(byTime.values()).sort((a, b) => a.time - b.time)
 
     const closes = candles.map(c => c.close)
 
