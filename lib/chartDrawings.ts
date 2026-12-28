@@ -698,7 +698,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
 
   private _pbText(s: PullbackInfo): string {
     const f = (i: number) => this._fecha(this._times[i])
-    if (s.retest != null) return `${s.active ? 'Pullback en curso' : 'Pullback'} · rompió ${f(s.broke)} · máx ${f(s.max as number)} · retest ${f(s.retest)}`
+    if (s.retest != null) return `Pullback ${s.dir === 1 ? 'alcista' : 'bajista'} · rompió ${f(s.broke)} · máx ${f(s.max as number)} · retest ${f(s.retest)}`
     return `Rota ${f(s.broke)}${s.max != null ? ` · máx ${f(s.max)}` : ''} · sin retest`
   }
 
