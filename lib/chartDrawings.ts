@@ -12,10 +12,10 @@ import type {
 } from 'lightweight-charts'
 import type { CanvasRenderingTarget2D } from 'fancy-canvas'
 
-export type Tool = 'none' | 'ray' | 'channel' | 'wedge' | 'hs' | 'fib' | 'arrow' | 'measure' | 'erase'
+export type Tool = 'none' | 'ray' | 'channel' | 'wedge' | 'hs' | 'fib' | 'arrow' | 'double' | 'measure' | 'erase'
 
 // Cuántos puntos se tocan para terminar cada dibujo
-export const POINTS_NEEDED: Record<'ray' | 'channel' | 'wedge' | 'hs' | 'fib' | 'arrow', number> = { ray: 2, channel: 3, wedge: 4, hs: 5, fib: 2, arrow: 2 }
+export const POINTS_NEEDED: Record<'ray' | 'channel' | 'wedge' | 'hs' | 'fib' | 'arrow' | 'double', number> = { ray: 2, channel: 3, wedge: 4, hs: 5, fib: 2, arrow: 2, double: 3 }
 
 // Un punto del dibujo: la vela (tiempo) y el precio donde se tocó
 export type Anchor = { time: Time; price: number }
@@ -32,6 +32,8 @@ export type Drawing =
   | { id: string; kind: 'fib'; p1: Anchor; p2: Anchor }
   // Flecha libre: sirve para trasladar una altura (p. ej. la apertura de una cuña) al punto de ruptura. Verde si sube, roja si baja; muestra % y $.
   | { id: string; kind: 'arrow'; p1: Anchor; p2: Anchor }
+  // Doble piso / doble techo: extremo 1, pico (o valle) intermedio = línea de cuello, extremo 2. Piso (verde) si el punto del medio está arriba; techo (rojo) si está abajo.
+  | { id: string; kind: 'double'; p1: Anchor; p2: Anchor; p3: Anchor }
 
 export type Gap = { time: Time; top: number; bottom: number; up: boolean; pct: number }
 
@@ -59,6 +61,8 @@ const WEDGE_BULL = '#22c55e'
 const WEDGE_BEAR = '#f43f5e'
 const HS_BULL = '#16a34a'   // H-C-H invertido (alcista)
 const HS_BEAR = '#dc2626'   // H-C-H normal (bajista)
+const DOUBLE_BOTTOM = '#22c55e' // doble piso (alcista)
+const DOUBLE_TOP = '#ef4444'    // doble techo (bajista)
 // Golden pocket de Fibonacci: entre 0.618 y 0.65
 const GOLDEN_POCKET: [number, number] = [0.618, 0.65]
 const GOLDEN_COLOR = '#facc15'
@@ -81,6 +85,7 @@ export function buildDrawing(t: DrawTool, pts: Anchor[], id = ''): Drawing | nul
     case 'channel': return { id, kind: 'channel', p1: a, p2: b, p3: c }
     case 'fib': return { id, kind: 'fib', p1: a, p2: b }
     case 'arrow': return { id, kind: 'arrow', p1: a, p2: b }
+    case 'double': return { id, kind: 'double', p1: a, p2: b, p3: c }
     case 'hs': return { id, kind: 'hs', pts: pts.slice(0, 5) }
     // Cuña: dos líneas de tendencia. Si suben (cuña ascendente) es bajista; si bajan (cuña descendente) es alcista.
     case 'wedge': {
@@ -258,6 +263,16 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       const a = this._xy(d.p1)
       const b = this._xy(d.p2)
       return a && b ? distToSeg(x, y, a, b) : null
+    }
+    if (d.kind === 'double') {
+      const g = this._doubleGeom(d)
+      if (!g) return null
+      const right = Math.max(this._width, g.q3.x) + 1
+      return Math.min(
+        distToSeg(x, y, g.q1, g.q2), distToSeg(x, y, g.q2, g.q3),
+        distToSeg(x, y, { x: g.q1.x, y: g.neckY }, { x: right, y: g.neckY }),
+        distToSeg(x, y, { x: g.q3.x, y: g.targetY }, { x: right, y: g.targetY }),
+      )
     }
     if (d.kind === 'fib') {
       const a = this._xy(d.p1)
@@ -515,6 +530,21 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     return out
   }
 
+  // Doble piso/techo: línea de cuello horizontal a la altura del punto del medio y objetivo = cuello ± la altura del patrón
+  // (de la línea de cuello al extremo más lejano). Piso: el punto del medio queda por encima de los dos extremos.
+  private _doubleGeom(d: Extract<Drawing, { kind: 'double' }>): { q1: Pt; q2: Pt; q3: Pt; neckY: number; targetY: number; floor: boolean; neck: number; target: number; height: number } | null {
+    const q = this._poly([d.p1, d.p2, d.p3])
+    if (!q || !this._series) return null
+    const floor = d.p2.price > (d.p1.price + d.p3.price) / 2
+    const neck = d.p2.price
+    const height = floor ? neck - Math.min(d.p1.price, d.p3.price) : Math.max(d.p1.price, d.p3.price) - neck
+    const target = floor ? neck + height : neck - height
+    const targetY = this._series.priceToCoordinate(target)
+    const neckY = this._series.priceToCoordinate(neck)
+    if (targetY == null || neckY == null) return null
+    return { q1: q[0], q2: q[1], q3: q[2], neckY: neckY as number, targetY: targetY as number, floor, neck, target, height }
+  }
+
   // 'dd-mmm-aa' en español (marzo = 'mzo')
   private _fecha(t: Time): string {
     const MES = ['ene', 'feb', 'mzo', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
@@ -601,6 +631,55 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         const tq = this._touches(d.p1, d.p2, d.kind === 'channel' ? d.p3 : null)
         if (tq) this._paintTouchLabel(ctx, ln, lineColor, alpha, tq)
       }
+      return
+    }
+    if (d.kind === 'double') {
+      const g = this._doubleGeom(d)
+      if (!g) return
+      const col = g.floor ? DOUBLE_BOTTOM : DOUBLE_TOP
+      const right = Math.max(this._width, g.q3.x) + 1
+      ctx.save()
+      ctx.globalAlpha = alpha
+      ctx.strokeStyle = col
+      ctx.fillStyle = col
+      ctx.lineJoin = 'round'
+      // M o W del patrón
+      ctx.lineWidth = 2.5
+      ctx.beginPath(); ctx.moveTo(g.q1.x, g.q1.y); ctx.lineTo(g.q2.x, g.q2.y); ctx.lineTo(g.q3.x, g.q3.y); ctx.stroke()
+      ;[g.q1, g.q2, g.q3].forEach(p => { ctx.beginPath(); ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2); ctx.fill() })
+      // Línea de cuello (la que hay que romper), punteada y hacia la derecha
+      ctx.lineWidth = 1.5
+      ctx.setLineDash([6, 5])
+      ctx.beginPath(); ctx.moveTo(g.q1.x, g.neckY); ctx.lineTo(right, g.neckY); ctx.stroke()
+      // Objetivo: misma altura del patrón medida desde la línea de cuello
+      ctx.beginPath(); ctx.moveTo(g.q3.x, g.targetY); ctx.lineTo(right, g.targetY); ctx.stroke()
+      ctx.setLineDash([])
+      // Flecha vertical de la línea de cuello al objetivo
+      const ax = g.q3.x + 28
+      const dir = g.targetY < g.neckY ? -1 : 1
+      ctx.lineWidth = 2
+      ctx.beginPath(); ctx.moveTo(ax, g.neckY); ctx.lineTo(ax, g.targetY - dir * 4); ctx.stroke()
+      ctx.beginPath()
+      ctx.moveTo(ax, g.targetY)
+      ctx.lineTo(ax - 5, g.targetY - dir * 11)
+      ctx.lineTo(ax + 5, g.targetY - dir * 11)
+      ctx.closePath(); ctx.fill()
+      // Etiquetas
+      const pct = g.neck !== 0 ? ((g.target - g.neck) / g.neck) * 100 : 0
+      const sg = pct >= 0 ? '+' : '-'
+      const title = g.floor ? 'Doble piso' : 'Doble techo'
+      const goal = `Objetivo $${g.target.toFixed(2)} (${sg}${Math.abs(pct).toFixed(1)}% desde el cuello $${g.neck.toFixed(2)})`
+      ctx.font = 'bold 11px sans-serif'
+      ctx.textAlign = 'left'
+      ctx.lineWidth = 3
+      ctx.strokeStyle = '#000'
+      const gx = Math.max(ax + 8, 4)
+      const gy = g.targetY + (dir < 0 ? -6 : 14)
+      ctx.strokeText(goal, gx, gy); ctx.fillStyle = col; ctx.fillText(goal, gx, gy)
+      ctx.textAlign = 'center'
+      const ty = g.floor ? Math.max(g.q1.y, g.q3.y) + 18 : Math.min(g.q1.y, g.q3.y) - 10
+      ctx.strokeText(title, (g.q1.x + g.q3.x) / 2, ty); ctx.fillText(title, (g.q1.x + g.q3.x) / 2, ty)
+      ctx.restore()
       return
     }
     if (d.kind === 'arrow') {
