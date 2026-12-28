@@ -141,6 +141,69 @@ export function detectGaps(candles: Candle[], minPct = 1, maxCount = 30, maxAgeY
 }
 
 /* ─────────────────────────────────────────────────────────────
+   PULLBACK
+   Ruptura = dos cierres seguidos al otro lado de la línea (se toma la última ruptura). Después, el precio debe alejarse al menos
+   `minMovePct` de la línea (por su mecha) y luego volver a tocarla (±1 %): eso es el retest. «En curso» = la última vela sigue tocando la línea.
+───────────────────────────────────────────────────────────── */
+
+export type PullbackInfo = { broke: number; dir: 1 | -1; max: number | null; retest: number | null; active: boolean }
+
+// Devuelve posiciones (índices de vela). `lineAt(i)` es el precio de la línea en la vela i; `startL` es la vela donde empieza la línea.
+export function detectPullback(
+  hl: { high: number; low: number; close: number }[],
+  lineAt: (i: number) => number,
+  startL: number,
+  minMovePct = 3,
+): PullbackInfo | null {
+  const n = hl.length
+  if (n < 3) return null
+  const sideOf = (i: number): number => {
+    const c = hl[i].close
+    if (!Number.isFinite(c)) return 0
+    const l = lineAt(i)
+    return c > l ? 1 : c < l ? -1 : 0
+  }
+  let i0 = Math.max(0, Math.ceil(startL))
+  let side = 0
+  for (; i0 < n && side === 0; i0++) side = sideOf(i0)
+  if (side === 0) return null
+
+  let brk = -1
+  let dir: 1 | -1 = 1
+  for (let i = i0; i < n - 1; i++) {
+    if (sideOf(i) === -side && sideOf(i + 1) === -side) {
+      brk = i
+      dir = (-side) as 1 | -1
+      side = -side
+      i++
+    }
+  }
+  if (brk < 0) return null
+
+  const touches = (i: number) => {
+    const l = lineAt(i)
+    return hl[i].low <= l * 1.01 && hl[i].high >= l * 0.99
+  }
+  const need = minMovePct / 100
+  let maxExc = 0
+  let maxIdx = -1
+  let retest = -1
+  for (let j = brk; j < n; j++) {
+    if (maxExc >= need && touches(j)) { retest = j; break }
+    const l = lineAt(j)
+    const exc = dir === 1 ? (hl[j].high - l) / l : (l - hl[j].low) / l
+    if (exc > maxExc) { maxExc = exc; maxIdx = j }
+  }
+  return {
+    broke: brk,
+    dir,
+    max: maxExc >= need ? maxIdx : null,
+    retest: retest >= 0 ? retest : null,
+    active: retest >= 0 && touches(n - 1),
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
    PRIMITIVE
 ───────────────────────────────────────────────────────────── */
 
@@ -304,11 +367,13 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
   private _lastTime: Time | null = null
 
   private _hl: { high: number; low: number; close: number }[] = []
+  private _times: Time[] = []
   private _touchCache = new Map<string, { start: Time; base: number; par: number | null } | null>()
 
   setCandles(candles: { time: Time; high?: number; low?: number; close?: number }[]): void {
     const n = candles.length
     this._hl = candles.map(c => ({ high: Number(c.high), low: Number(c.low), close: Number(c.close) }))
+    this._times = candles.map(c => c.time)
     this._touchCache.clear()
     this._lastIdx = n - 1
     if (n === 0) return
@@ -612,6 +677,51 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     ctx.restore()
   }
 
+  // Precio de la línea base (y de su paralela) en función de la posición lógica de la vela
+  private _lineFns(p1: Anchor, p2: Anchor, p3: Anchor | null): { startL: number; base: (x: number) => number; par: ((x: number) => number) | null } | null {
+    const L1 = this.logicalOf(p1.time)
+    const L2 = this.logicalOf(p2.time)
+    if (L1 == null || L2 == null || L1 === L2) return null
+    const [a, b] = L1 < L2 ? [{ L: L1, p: p1 }, { L: L2, p: p2 }] : [{ L: L2, p: p2 }, { L: L1, p: p1 }]
+    const slope = (b.p.price - a.p.price) / (b.L - a.L)
+    const base = (x: number) => a.p.price + slope * (x - a.L)
+    let par: ((x: number) => number) | null = null
+    if (p3) {
+      const L3 = this.logicalOf(p3.time)
+      if (L3 != null) {
+        const off = p3.price - base(L3)
+        par = (x: number) => base(x) + off
+      }
+    }
+    return { startL: a.L, base, par }
+  }
+
+  private _pbText(s: PullbackInfo): string {
+    const f = (i: number) => this._fecha(this._times[i])
+    if (s.retest != null) return `${s.active ? 'Pullback en curso' : 'Pullback'} · rompió ${f(s.broke)} · máx ${f(s.max as number)} · retest ${f(s.retest)}`
+    return `Rota ${f(s.broke)}${s.max != null ? ` · máx ${f(s.max)}` : ''} · sin retest`
+  }
+
+  // Líneas de texto de pullback del rayo (una) o del canal (base y paralela, con prefijo)
+  private _pullbackTexts(p1: Anchor, p2: Anchor, p3: Anchor | null): string[] {
+    if (!this._hl.length) return []
+    const key = `pb|${String(p1.time)}|${p1.price}|${String(p2.time)}|${p2.price}|${p3 ? `${String(p3.time)}|${p3.price}` : ''}`
+    const hit = this._touchCache.get(key) as unknown as string[] | undefined
+    if (hit) return hit
+    const fns = this._lineFns(p1, p2, p3)
+    const out: string[] = []
+    if (fns) {
+      const b = detectPullback(this._hl, fns.base, fns.startL)
+      if (b) out.push(`${fns.par ? 'Base: ' : ''}${this._pbText(b)}`)
+      if (fns.par) {
+        const q = detectPullback(this._hl, fns.par, fns.startL)
+        if (q) out.push(`Paralela: ${this._pbText(q)}`)
+      }
+    }
+    this._touchCache.set(key, out as unknown as null)
+    return out
+  }
+
   // 'dd-mmm-aa' en español (marzo = 'mzo')
   private _fecha(t: Time): string {
     const MES = ['ene', 'feb', 'mzo', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
@@ -668,7 +778,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     return out
   }
 
-  private _paintTouchLabel(ctx: CanvasRenderingContext2D, ln: Lines, color: string, alpha: number, t: { start: Time; base: number; par: number | null }): void {
+  private _paintTouchLabel(ctx: CanvasRenderingContext2D, ln: Lines, color: string, alpha: number, t: { start: Time; base: number; par: number | null }, extra: string[] = []): void {
     const fecha = this._fecha(t.start)
     const text = `${fecha} / ${t.base}${t.par != null ? `/${t.par}` : ''}`
     ctx.save()
@@ -678,9 +788,15 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     ctx.lineWidth = 3
     ctx.strokeStyle = '#000'
     const x = Math.max(ln.base.x1 + 4, 4)
-    const y = Math.max(ln.base.y1 - 8, 12)
-    ctx.strokeText(text, x, y)
+    // Las líneas de pullback van apiladas arriba de la etiqueta principal; si no caben arriba, todo baja
+    const y = Math.max(ln.base.y1 - 8, 12 + 13 * extra.length)
     ctx.fillStyle = color
+    extra.forEach((line, k) => {
+      const yk = y - 13 * (extra.length - k)
+      ctx.strokeText(line, x, yk)
+      ctx.fillText(line, x, yk)
+    })
+    ctx.strokeText(text, x, y)
     ctx.fillText(text, x, y)
     ctx.restore()
   }
@@ -696,7 +812,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       if (ln) {
         this._paintLines(ctx, ln, lineColor, alpha)
         const tq = this._touches(d.p1, d.p2, d.kind === 'channel' ? d.p3 : null)
-        if (tq) this._paintTouchLabel(ctx, ln, lineColor, alpha, tq)
+        if (tq) this._paintTouchLabel(ctx, ln, lineColor, alpha, tq, this._pullbackTexts(d.p1, d.p2, d.kind === 'channel' ? d.p3 : null))
       }
       return
     }
