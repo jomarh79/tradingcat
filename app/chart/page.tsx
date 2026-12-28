@@ -1475,7 +1475,7 @@ useEffect(() => {
               <button onClick={() => setTool(t => (t === 'wedge' ? 'none' : 'wedge'))} style={fb(tool === 'wedge')}>Cuña</button>
               <button onClick={() => setTool(t => (t === 'hs' ? 'none' : 'hs'))} style={fb(tool === 'hs')}>H-C-H</button>
               <button onClick={() => setTool(t => (t === 'fib' ? 'none' : 'fib'))} style={fb(tool === 'fib')}>Fibonacci</button>
-              <button onClick={() => setTool(t => (t === 'double' ? 'none' : 'double'))} style={fb(tool === 'double')}>Piso / techo doble</button>
+              <button onClick={() => setTool(t => (t === 'double' ? 'none' : 'double'))} style={fb(tool === 'double')}>W / M</button>
               <button onClick={() => setTool(t => (t === 'arrow' ? 'none' : 'arrow'))} style={fb(tool === 'arrow')}>Flecha</button>
               <button onClick={() => setTool(t => (t === 'measure' ? 'none' : 'measure'))} style={fb(tool === 'measure')}>Medir</button>
               <button onClick={() => setTool(t => (t === 'erase' ? 'none' : 'erase'))} style={fb(tool === 'erase')}>Borrar</button>

@@ -303,12 +303,12 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
   private _barMs = 86400000
   private _lastTime: Time | null = null
 
-  private _hl: { high: number; low: number }[] = []
+  private _hl: { high: number; low: number; close: number }[] = []
   private _touchCache = new Map<string, { start: Time; base: number; par: number | null } | null>()
 
-  setCandles(candles: { time: Time; high?: number; low?: number }[]): void {
+  setCandles(candles: { time: Time; high?: number; low?: number; close?: number }[]): void {
     const n = candles.length
-    this._hl = candles.map(c => ({ high: Number(c.high), low: Number(c.low) }))
+    this._hl = candles.map(c => ({ high: Number(c.high), low: Number(c.low), close: Number(c.close) }))
     this._touchCache.clear()
     this._lastIdx = n - 1
     if (n === 0) return
@@ -543,6 +543,73 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     const neckY = this._series.priceToCoordinate(neck)
     if (targetY == null || neckY == null) return null
     return { q1: q[0], q2: q[1], q3: q[2], neckY: neckY as number, targetY: targetY as number, floor, neck, target, height }
+  }
+
+  // Objetivo del H-C-H: altura de la cabeza a la línea de cuello (medida en vertical a la altura de la cabeza), proyectada desde el punto de ruptura.
+  // Ruptura = primer cierre, después del hombro derecho, al otro lado del cuello (normal: por debajo; invertido: por encima).
+  // Si todavía no rompe, se proyecta desde el cuello en la última vela y la etiqueta dice «si rompe».
+  private _paintHsTarget(ctx: CanvasRenderingContext2D, d: Extract<Drawing, { kind: 'hs' }>, color: string, alpha: number): void {
+    if (!this._chart || !this._series || !this._hl.length || d.pts.length < 5) return
+    const L = d.pts.map(a => this.logicalOf(a.time))
+    if (L.some(l => l == null)) return
+    const [, L2, L3, L4, L5] = L as number[]
+    const v1 = d.pts[1]
+    const v2 = d.pts[3]
+    if (L4 === L2) return
+    const slope = (v2.price - v1.price) / (L4 - L2)
+    const neckAt = (x: number) => v1.price + slope * (x - L2)
+    const head = d.pts[2]
+    const bull = head.price < (v1.price + v2.price) / 2
+    const height = Math.abs(head.price - neckAt(L3))
+    if (!(height > 0)) return
+
+    let iBreak = -1
+    for (let i = Math.max(0, Math.floor(L5) + 1); i < this._hl.length; i++) {
+      const c = this._hl[i].close
+      if (!Number.isFinite(c)) continue
+      if (bull ? c > neckAt(i) : c < neckAt(i)) { iBreak = i; break }
+    }
+    const broken = iBreak >= 0
+    if (!broken) iBreak = this._hl.length - 1
+    const neckP = neckAt(iBreak)
+    const target = bull ? neckP + height : neckP - height
+
+    const ts = this._chart.timeScale()
+    const xb = ts.logicalToCoordinate(iBreak as any)
+    const yN = this._series.priceToCoordinate(neckP)
+    const yT = this._series.priceToCoordinate(target)
+    if (xb == null || yN == null || yT == null) return
+    const x = xb as number
+    const right = Math.max(this._width, x) + 1
+    const dir = (yT as number) < (yN as number) ? -1 : 1
+
+    ctx.save()
+    ctx.globalAlpha = alpha
+    ctx.strokeStyle = color
+    ctx.fillStyle = color
+    ctx.lineWidth = 1.5
+    ctx.setLineDash([6, 5])
+    ctx.beginPath(); ctx.moveTo(x, yT as number); ctx.lineTo(right, yT as number); ctx.stroke()
+    ctx.setLineDash([])
+    ctx.lineWidth = 2
+    ctx.beginPath(); ctx.moveTo(x, yN as number); ctx.lineTo(x, (yT as number) - dir * 4); ctx.stroke()
+    ctx.beginPath()
+    ctx.moveTo(x, yT as number)
+    ctx.lineTo(x - 5, (yT as number) - dir * 11)
+    ctx.lineTo(x + 5, (yT as number) - dir * 11)
+    ctx.closePath(); ctx.fill()
+    const pct = neckP !== 0 ? ((target - neckP) / neckP) * 100 : 0
+    const sg = pct >= 0 ? '+' : '-'
+    const text = `Objetivo $${target.toFixed(2)} (${sg}${Math.abs(pct).toFixed(1)}% desde el cuello $${neckP.toFixed(2)})${broken ? '' : ' · si rompe'}`
+    ctx.font = 'bold 11px sans-serif'
+    ctx.textAlign = 'left'
+    ctx.lineWidth = 3
+    ctx.strokeStyle = '#000'
+    const tx = Math.max(x + 8, 4)
+    const ty = (yT as number) + (dir < 0 ? -6 : 14)
+    ctx.strokeText(text, tx, ty)
+    ctx.fillText(text, tx, ty)
+    ctx.restore()
   }
 
   // 'dd-mmm-aa' en español (marzo = 'mzo')
@@ -860,6 +927,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       ctx.fillText(label, pts[i].x, pts[i].y + (above ? -8 : 15))
     })
     ctx.restore()
+    this._paintHsTarget(ctx, d, hsCol, alpha)
   }
 
   private _paintPolyline(ctx: CanvasRenderingContext2D, anchorsOrPts: (Anchor | Pt)[], color: string, alpha: number): void {
