@@ -698,8 +698,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
 
   private _pbText(s: PullbackInfo): string {
     const f = (i: number) => this._fecha(this._times[i])
-    if (s.retest != null) return `Pullback ${s.dir === 1 ? 'alcista' : 'bajista'} · rompió ${f(s.broke)} · máx ${f(s.max as number)} · retest ${f(s.retest)}`
-    return `Rota ${f(s.broke)}${s.max != null ? ` · máx ${f(s.max)}` : ''} · sin retest`
+    return `Pullback ${s.dir === 1 ? 'alcista' : 'bajista'} · rompió ${f(s.broke)} · máx ${f(s.max as number)} · retest ${f(s.retest as number)}`
   }
 
   // Líneas de texto de pullback del rayo (una) o del canal (base y paralela, con prefijo)
@@ -712,10 +711,10 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     const out: string[] = []
     if (fns) {
       const b = detectPullback(this._hl, fns.base, fns.startL)
-      if (b) out.push(`${fns.par ? 'Base: ' : ''}${this._pbText(b)}`)
+      if (b && b.retest != null) out.push(`${fns.par ? 'Base: ' : ''}${this._pbText(b)}`)
       if (fns.par) {
         const q = detectPullback(this._hl, fns.par, fns.startL)
-        if (q) out.push(`Paralela: ${this._pbText(q)}`)
+        if (q && q.retest != null) out.push(`Paralela: ${this._pbText(q)}`)
       }
     }
     this._touchCache.set(key, out as unknown as null)
