@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase'
 import { usePrivacy } from '@/lib/PrivacyContext'
 import { useIsMobile } from '@/lib/useIsMobile'
 import AppShell from '../AppShell'
+import { authedFetch } from '@/lib/authed-fetch'
 import { TrendingUp } from 'lucide-react'
 import {
   XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
@@ -136,6 +137,7 @@ export default function EstadisticasCerradosPage() {
   const [loading,           setLoading]           = useState(true)
   const [loadError,         setLoadError]         = useState('')
   const [spSeries,          setSpSeries]          = useState<{ dates: string[]; closes: number[] }>({ dates: [], closes: [] })
+  const [spError,           setSpError]           = useState('')
   const [equityPeriod,      setEquityPeriod]      = useState<Period>('YTD')
 
   const alive = useRef(true)
@@ -160,23 +162,48 @@ export default function EstadisticasCerradosPage() {
     }
   }, [])
 
+   // S&P 500: caché de 12 h (acepta el formato viejo [{date,close}] y el nuevo {ts,rows});
+  // si falta o está vieja, se descarga de Webull (SPY) y se guarda
+  const applySP500 = useCallback((rows: any[]) => {
+    const clean = rows
+      .map(d => ({ date: dayKey(d.date), close: Number(d.close) }))
+      .filter(d => DAY_RE.test(d.date) && d.close > 0)
+      .sort((a, b) => a.date.localeCompare(b.date))
+    setSpSeries({ dates: clean.map(d => d.date), closes: clean.map(d => d.close) })
+  }, [])
+
   useEffect(() => {
     fetchData()
-    // Caché del S&P 500: acepta el formato viejo [{date,close}] y el nuevo {ts,rows}
-    // (con el nuevo, el código anterior fallaba al hacer forEach sobre un objeto)
+    let fresh = false
     try {
       const cached = localStorage.getItem('sp500')
       if (cached) {
         const parsed = JSON.parse(cached)
-        const rows: { date: string; close: number }[] = Array.isArray(parsed) ? parsed : (parsed?.rows || [])
-        const clean = rows
-          .map(d => ({ date: dayKey(d.date), close: Number(d.close) }))
-          .filter(d => DAY_RE.test(d.date) && d.close > 0)
-          .sort((a, b) => a.date.localeCompare(b.date))
-        setSpSeries({ dates: clean.map(d => d.date), closes: clean.map(d => d.close) })
+        const rows = Array.isArray(parsed) ? parsed : (parsed?.rows || [])
+        applySP500(rows)
+        fresh = !Array.isArray(parsed) && rows.length > 0 && Date.now() - Number(parsed?.ts || 0) < 12 * 60 * 60 * 1000
       }
     } catch (e) { console.error('SP500 cache:', e) }
-  }, [fetchData])
+    if (fresh) return
+    let cancelled = false
+    ;(async () => {
+      try {
+        const res = await authedFetch('/api/sp500')
+        const json = await res.json().catch(() => null)
+        if (cancelled) return
+        if (!res.ok || !json?.success || !Array.isArray(json.rows) || !json.rows.length) {
+          setSpError(`S&P 500 no actualizado: ${json?.error || 'HTTP ' + res.status}`)
+          return
+        }
+        setSpError('')
+        applySP500(json.rows)
+        try { localStorage.setItem('sp500', JSON.stringify({ ts: Date.now(), rows: json.rows })) } catch { /* sin almacenamiento */ }
+      } catch (e: any) {
+        if (!cancelled) setSpError('S&P 500 no actualizado: ' + (e?.message || 'error de red'))
+      }
+    })()
+    return () => { cancelled = true }
+  }, [fetchData, applySP500])
 
   const hasSp = spSeries.dates.length > 0
 
@@ -769,7 +796,7 @@ export default function EstadisticasCerradosPage() {
               </ChartCard>
 
               <ChartCard title="Portafolio vs S&P 500" sub={`PnL acumulado real vs. los mismos importes y fechas en el S&P 500${benchNote}`} mb={0} extra={periodSelector}>
-                {!hasSp && <div style={{ fontSize: 9, color: C.warning, marginBottom: 6 }}>Sin datos del S&P 500 en caché — abre Inicio una vez para cargarlos</div>}
+                {(!hasSp || spError) && <div style={{ fontSize: 9, color: C.warning, marginBottom: 6 }}>{spError || 'Cargando el S&P 500...'}</div>}
                 <ResponsiveContainer width="100%" height={210}>
                   <LineChart data={curves.vs} margin={{ top: 4, right: 8, left: 0, bottom: 4 }}>
                     <CartesianGrid stroke="#151515" vertical={false} strokeDasharray="3 3" />
