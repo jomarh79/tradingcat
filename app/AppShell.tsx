@@ -280,14 +280,20 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               const data = marketData[api]
               if (!data) return null
               const isUp = data.dp >= 0
+              const fmt = (n: number) => Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+              // BTC no es una acción de Webull: se abre en TradingView. Los demás abren tu gráfico de análisis.
+              const isBtc = api === 'BINANCE:BTCUSDT'
+              const href = isBtc ? 'https://www.tradingview.com/chart/?symbol=BINANCE%3ABTCUSDT' : `/chart?ticker=${api}`
               return (
-                <div key={api} style={{ ...tickerItem, flexShrink: 0, padding: isMobile ? '3px 7px' : '3px 10px', gap: isMobile ? 5 : 7 }}>
+                <a key={api} href={href} target="_blank" rel="noopener noreferrer"
+                  title={`Abrir gráfico de ${label}`}
+                  style={{ ...tickerItem, flexShrink: 0, padding: isMobile ? '3px 7px' : '3px 10px', gap: isMobile ? 5 : 7, textDecoration: 'none', cursor: 'pointer' }}>
                   <span style={{ fontWeight: 800, fontSize: 10, color: '#aaa' }}>{label}</span>
-                  <span style={{ fontSize: 12, fontWeight: 700, color: '#fff' }}>${data.c?.toFixed(2)}</span>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: '#fff' }}>${fmt(data.c)}</span>
                   <span style={{ fontSize: 10, color: isUp ? '#22c55e' : '#f43f5e' }}>
-                    {isUp ? '▲' : '▼'} {Math.abs(data.dp)?.toFixed(2)}%
+                    {isUp ? '▲' : '▼'} {fmt(Math.abs(data.dp))}%
                   </span>
-                </div>
+                </a>
               )
             })}
           </div>
