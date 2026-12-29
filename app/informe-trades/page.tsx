@@ -273,7 +273,7 @@ export default function InformeTrades() {
       { label: '3 meses', months: 3  },
       { label: '6 meses', months: 6  },
       { label: '1 año',   months: 12 },
-      { label: '5 años',  months: 60 },
+      { label: '3 años',  months: 36 },
     ]
     const spEnd = spSeries.length ? spSeries[spSeries.length - 1].close : null
     const periodRows = periods.map(p => {
