@@ -90,6 +90,7 @@ export default function InformeTrades() {
   const [loadError,    setLoadError]    = useState('')
   const [filterWallet, setFilterWallet] = useState('all')
   const [filterYear,   setFilterYear]   = useState<string>(new Date().getFullYear().toString())
+  const [spError, setSpError] = useState('')
 
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
@@ -130,11 +131,16 @@ export default function InformeTrades() {
     ;(async () => {
       try {
         const res = await authedFetch('/api/sp500')
-        const json = await res.json()
-        if (cancelled || !json.success || !Array.isArray(json.rows) || !json.rows.length) return
+        const json = await res.json().catch(() => null)
+        if (cancelled) return
+        if (!res.ok || !json?.success || !Array.isArray(json.rows) || !json.rows.length) {
+          setSpError(`S&P 500 no actualizado: ${json?.error || 'HTTP ' + res.status}`)
+          return
+        }
+        setSpError('')
         setSpSeries(json.rows)
         try { localStorage.setItem(SP_CACHE_KEY, JSON.stringify({ ts: Date.now(), rows: json.rows })) } catch { /* sin almacenamiento */ }
-      } catch { /* se queda con la caché que ya había */ }
+      } catch (e: any) { if (!cancelled) setSpError('S&P 500 no actualizado: ' + (e?.message || 'error de red')) }
     })()
     return () => { cancelled = true }
   }, [])
@@ -547,9 +553,9 @@ export default function InformeTrades() {
                 })}
               </tbody>
             </table>
-            {spSeries.length === 0 && (
+            {(spSeries.length === 0 || spError) && (
               <div style={{ fontSize: 9, color: '#555', marginTop: 10 }}>
-                Sin datos del S&P 500: abre la página de inicio para que se descarguen.
+                {spError || 'No se pudo descargar el S&P 500'}
               </div>
             )}
           </div>
