@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase'
 import { usePrivacy } from '@/lib/PrivacyContext'
 import { useIsMobile } from '@/lib/useIsMobile'
 import AppShell from '../AppShell'
+import { authedFetch } from '@/lib/authed-fetch'
 import { BarChart2 } from 'lucide-react'
 import {
   ResponsiveContainer, PieChart, Pie, Cell, Tooltip,
@@ -121,6 +122,7 @@ export default function EstadisticasPage() {
   const [loading,           setLoading]           = useState(true)
   const [loadError,         setLoadError]         = useState('')
   const [spSeries,          setSpSeries]          = useState<{ dates: string[]; closes: number[] }>({ dates: [], closes: [] })
+  const [spError,           setSpError]           = useState('')
   const [range,             setRange]             = useState<RangeKey>('MAX')
 
   const alive = useRef(true)
@@ -145,20 +147,42 @@ export default function EstadisticasPage() {
     }
   }, [])
 
-  // Caché del S&P 500 (acepta formato viejo [{date,close}] y nuevo {ts,rows})
-  const loadSP500 = useCallback(() => {
+   // S&P 500: caché de 12 h; si falta o está vieja, se descarga de Webull (SPY) y se guarda
+  const applySP500 = useCallback((rows: any[]) => {
+    const clean = rows
+      .map(d => ({ date: dayKey(d.date), close: Number(d.close) }))
+      .filter(d => DAY_RE.test(d.date) && d.close > 0)
+      .sort((a, b) => a.date.localeCompare(b.date))
+    setSpSeries({ dates: clean.map(d => d.date), closes: clean.map(d => d.close) })
+  }, [])
+
+  const loadSP500 = useCallback(async () => {
+    let fresh = false
     try {
       const cached = localStorage.getItem('sp500')
-      if (!cached) return
-      const parsed = JSON.parse(cached)
-      const rows: { date: string; close: number }[] = Array.isArray(parsed) ? parsed : (parsed?.rows || [])
-      const clean = rows
-        .map(d => ({ date: dayKey(d.date), close: Number(d.close) }))
-        .filter(d => DAY_RE.test(d.date) && d.close > 0)
-        .sort((a, b) => a.date.localeCompare(b.date))
-      setSpSeries({ dates: clean.map(d => d.date), closes: clean.map(d => d.close) })
+      if (cached) {
+        const parsed = JSON.parse(cached)
+        const rows = Array.isArray(parsed) ? parsed : (parsed?.rows || [])
+        applySP500(rows)
+        fresh = !Array.isArray(parsed) && rows.length > 0 && Date.now() - Number(parsed?.ts || 0) < 12 * 60 * 60 * 1000
+      }
     } catch (e) { console.error('SP500 cache error:', e) }
-  }, [])
+    if (fresh) return
+    try {
+      const res = await authedFetch('/api/sp500')
+      const json = await res.json().catch(() => null)
+      if (!alive.current) return
+      if (!res.ok || !json?.success || !Array.isArray(json.rows) || !json.rows.length) {
+        setSpError(`S&P 500 no actualizado: ${json?.error || 'HTTP ' + res.status}`)
+        return
+      }
+      setSpError('')
+      applySP500(json.rows)
+      try { localStorage.setItem('sp500', JSON.stringify({ ts: Date.now(), rows: json.rows })) } catch { /* sin almacenamiento */ }
+    } catch (e: any) {
+      if (alive.current) setSpError('S&P 500 no actualizado: ' + (e?.message || 'error de red'))
+    }
+  }, [applySP500])
 
   useEffect(() => { fetchData(); loadSP500() }, [fetchData, loadSP500])
 
@@ -415,7 +439,7 @@ export default function EstadisticasPage() {
               ) : (
                 <EmptyChart
                   message={spSeries.dates.length === 0
-                    ? 'Sin datos del S&P 500 en caché — abre Inicio una vez para cargarlos'
+                    ? (spError || 'Cargando el S&P 500...')
                     : 'No hay suficientes trades con fecha en este rango'}
                   height={isMobile ? 200 : 260}
                 />
