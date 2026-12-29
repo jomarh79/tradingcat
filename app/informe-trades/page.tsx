@@ -6,6 +6,7 @@ import { usePrivacy } from '@/lib/PrivacyContext'
 import { useIsMobile } from '@/lib/useIsMobile'
 import { ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Cell } from 'recharts'
 import AppShell from '../AppShell'
+import { authedFetch } from '@/lib/authed-fetch'
 
 const dayKey = (d: any) => String(d || '').split('T')[0].split(' ')[0]
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -29,6 +30,14 @@ const C = {
 
 const MONTH_ORDER = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic']
 const SP_CACHE_KEY = 'sp500'
+
+const SP_TTL_MS = 12 * 60 * 60 * 1000 // la caché se considera vigente 12 horas
+function readSpTs(): number {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SP_CACHE_KEY) || 'null')
+    return Array.isArray(raw) ? 0 : Number(raw?.ts) || 0
+  } catch { return 0 }
+}
 
 // Máximo 1000 filas por consulta en Supabase: se pide por páginas
 const PAGE = 1000
@@ -112,7 +121,23 @@ export default function InformeTrades() {
   }, [])
 
   useEffect(() => { fetchData() }, [fetchData])
-  useEffect(() => { setSpSeries(readSpCache()) }, [])
+    // S&P 500: se usa la caché si es reciente; si no, se descarga de Webull (SPY) y se guarda
+  useEffect(() => {
+    const cached = readSpCache()
+    setSpSeries(cached)
+    if (cached.length > 0 && Date.now() - readSpTs() < SP_TTL_MS) return
+    let cancelled = false
+    ;(async () => {
+      try {
+        const res = await authedFetch('/api/sp500')
+        const json = await res.json()
+        if (cancelled || !json.success || !Array.isArray(json.rows) || !json.rows.length) return
+        setSpSeries(json.rows)
+        try { localStorage.setItem(SP_CACHE_KEY, JSON.stringify({ ts: Date.now(), rows: json.rows })) } catch { /* sin almacenamiento */ }
+      } catch { /* se queda con la caché que ya había */ }
+    })()
+    return () => { cancelled = true }
+  }, [])
 
   // ── Todos los trades con sus cálculos, una sola vez (antes se recalculaban en varios sitios) ──
   const allCalc = useMemo(() => trades
