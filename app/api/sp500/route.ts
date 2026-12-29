@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 // Cierres diarios de SPY (S&P 500) de los últimos ~5 años, desde Webull. Alimenta "Rendimiento vs S&P 500" del informe de trades cerrados.
 
-const BAR_COUNTS = [1300, 1200];
+const BAR_COUNTS = [1200];
 const TTL_MS = 30 * 60 * 1000;
 type Row = { date: string; close: number };
 let cache: { expires: number; rows: Row[] } | null = null;
