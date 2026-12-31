@@ -40,22 +40,31 @@ async function changesFromWebull(): Promise<Map<string, { change: number; cap: n
   if (!webullConfigurado()) return out;
   const auth = await getWebullAccessToken();
   if (auth.status !== "NORMAL") return out;
+  const call = (symbols: string) =>
+    webullGet(
+      "/openapi/market-data/stock/snapshot",
+      { symbols, category: "US_STOCK", extend_hour_required: "false", overnight_required: "false" },
+      auth.token
+    );
+  const parse = (data: any) => {
+    for (const s of Array.isArray(data) ? data : []) {
+      const sym = String(s?.symbol ?? "").toUpperCase();
+      const ratio = parseFloat(s?.change_ratio);
+      if (!sym || !Number.isFinite(ratio)) continue;
+      const rawCap = pickNum(s, ["market_cap", "marketCap", "total_market_value", "market_value", "mkt_cap"]);
+      out.set(sym, { change: ratio * 100, cap: rawCap != null ? rawCap / 1e9 : null });
+    }
+  };
   for (let i = 0; i < CANDIDATES.length; i += BATCH) {
-    const symbols = CANDIDATES.slice(i, i + BATCH).join(",");
+    const group = CANDIDATES.slice(i, i + BATCH);
     try {
-      const data = await webullGet(
-        "/openapi/market-data/stock/snapshot",
-        { symbols, category: "US_STOCK", extend_hour_required: "false", overnight_required: "false" },
-        auth.token
-      );
-      for (const s of Array.isArray(data) ? data : []) {
-        const sym = String(s?.symbol ?? "").toUpperCase();
-        const ratio = parseFloat(s?.change_ratio);
-        if (!sym || !Number.isFinite(ratio)) continue;
-        const rawCap = pickNum(s, ["market_cap", "marketCap", "total_market_value", "market_value", "mkt_cap"]);
-        out.set(sym, { change: ratio * 100, cap: rawCap != null ? rawCap / 1e9 : null });
+      parse(await call(group.join(",")));
+    } catch {
+      // Un símbolo no válido tumba todo el lote: se reintenta uno por uno
+      for (const one of group) {
+        try { parse(await call(one)); } catch { /* este símbolo no se pudo */ }
       }
-    } catch { /* este lote falló: lo que falte se pide a Finnhub */ }
+    }
   }
   return out;
 }
@@ -111,7 +120,7 @@ async function capsFromFinnhub(symbols: string[]): Promise<void> {
 async function compute(): Promise<{ rows: Row[]; capSource: string }> {
   const quotes = await changesFromWebull();
   const missingQuotes = CANDIDATES.filter((s) => !quotes.has(s));
-  if (missingQuotes.length && missingQuotes.length <= 15) await fillFromFinnhub(missingQuotes, quotes);
+    if (missingQuotes.length) await fillFromFinnhub(missingQuotes, quotes);
 
   // Capitalización: primero la de Webull; el resto, Finnhub (con caché de 12 h)
   for (const [sym, q] of quotes) if (q.cap != null) capCache.set(sym, { cap: q.cap, expires: Date.now() + CAP_TTL_MS });
