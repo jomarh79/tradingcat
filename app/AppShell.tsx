@@ -28,7 +28,6 @@ const Paw = ({ size = 14, color = '#00bfff', opacity = 1, rotate = 0, style: s =
   </svg>
 )
 
-// Gato completo sentado — fondo decorativo del sidebar
 // Gatita sentada (colores de la gatita de Jaime) — fondo decorativo del sidebar y del login
 const CatSitting = ({ size = 70, opacity = 0.3 }: any) => (
   <svg width={size} height={size * 1.3} viewBox="0 0 100 130" style={{ opacity }}>
@@ -134,6 +133,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [email,      setEmail]      = useState('')
   const [password,   setPassword]   = useState('')
   const [marketData, setMarketData] = useState<any>({})
+  const [authChecked, setAuthChecked] = useState(false)
 
   const FINNHUB_API_KEY = process.env.NEXT_PUBLIC_FINNHUB_KEY
 
@@ -145,7 +145,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   ]
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => setUser(data.user))
+    supabase.auth.getUser()
+      .then(({ data }) => setUser(data.user))
+      .finally(() => setAuthChecked(true))
   }, [])
 
   // El menú lateral del celular se cierra al cambiar de página y al volver a una pantalla ancha
@@ -181,7 +183,16 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     if (error) alert(error.message)
     else window.location.reload()
   }
-
+  // Mientras se revisa la sesión no se muestra el login (antes parpadeaba en cada página)
+  if (!authChecked) {
+    return (
+      <div style={{ ...loginOverlay, flexDirection: 'column', gap: 14 }}>
+        <div style={{ animation: 'tcPulse 1.2s ease-in-out infinite' }}><KittyIcon size={64} /></div>
+        <span style={{ fontSize: 11, color: '#555', letterSpacing: 2 }}>CARGANDO…</span>
+        <style>{`@keyframes tcPulse { 0%, 100% { transform: scale(1); opacity: 0.85 } 50% { transform: scale(1.08); opacity: 1 } }`}</style>
+      </div>
+    )
+  }
   // ── Login screen con tema gato ─────────────────────────────────────────
   if (!user) {
     return (
@@ -189,7 +200,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         {/* Decoraciones de gato en el login */}
         
         <div style={{ position: 'absolute', bottom: '10%', right: '15%', pointerEvents: 'none' }}>
-          <CatSitting size={100} color="#00bfff" opacity={0.06} />
+          <CatSitting size={100} color="#00bfff" opacity={0.03} />
         </div>
         <div style={{ position: 'absolute', bottom: '10%', left: '12%', pointerEvents: 'none' }}>
           <CatTail color="#00bfff" opacity={0.07} h={120} />
@@ -350,7 +361,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
             {/* Gato sentado de fondo (a media altura del sidebar) */}
             <div style={{ position: 'absolute', bottom: 80, left: '50%', transform: 'translateX(-50%)', pointerEvents: 'none', zIndex: 0 }}>
-              <CatSitting size={80} color="#00bfff" opacity={0.04} />
+              <CatSitting size={80} color="#00bfff" opacity={0.03} />
             </div>
             {/* Cola lateral del sidebar */}
             <div style={{ position: 'absolute', right: -4, top: '40%', pointerEvents: 'none', zIndex: 0 }}>
