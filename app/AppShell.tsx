@@ -7,10 +7,11 @@ import { useIsMobile } from '../lib/useIsMobile'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
-  Cat, BarChart3, TrendingUp, History, PieChart, Wallet,
+  BarChart3, TrendingUp, History, PieChart, Wallet,
   LogOut, Activity, Coins, LayoutDashboard, Eye, EyeOff, SearchCode, Menu, X, Briefcase
 } from 'lucide-react'
 import FearGreedBar from './components/FearGreedBar'
+import KittyIcon from './components/KittyIcon'
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  CAT SVG DECORATORS
@@ -173,9 +174,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     return (
       <div style={loginOverlay}>
         {/* Decoraciones de gato en el login */}
-        <div style={{ position: 'absolute', top: '15%', left: '50%', transform: 'translateX(-50%)', pointerEvents: 'none' }}>
-          <CatEars color="#00bfff" opacity={0.18} size={60} />
-        </div>
+        
         <div style={{ position: 'absolute', bottom: '10%', right: '15%', pointerEvents: 'none' }}>
           <CatSitting size={100} color="#00bfff" opacity={0.06} />
         </div>
@@ -197,17 +196,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <div style={{ ...loginCard, margin: '0 16px' }}>
           {/* Header del login */}
           <div style={{ textAlign: 'center', marginBottom: 28, position: 'relative' }}>
-            {/* Orejas sobre el logo */}
-            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: -8, opacity: 0.7 }}>
-              <CatEars color="#00bfff" opacity={0.9} size={22} />
-            </div>
-            {/* Gato principal */}
-            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12, position: 'relative' }}>
-              <Cat size={46} color="#00bfff" />
-              {/* Bigotes decorativos */}
-              <div style={{ position: 'absolute', top: '38%', left: '50%', transform: 'translateX(-50%)', pointerEvents: 'none' }}>
-                <Whiskers color="#00bfff" opacity={0.35} w={96} />
-              </div>
+            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}>
+              <KittyIcon size={72} />
             </div>
             <h2 style={{ margin: 0, color: 'white', fontSize: 20, fontWeight: 900, letterSpacing: 1 }}>
               TRADER<span style={{ color: '#00bfff' }}>CAT</span>
@@ -336,18 +326,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
           {/* Logo */}
           <div style={{ ...logoSection, position: 'relative', overflow: 'hidden' }}>
-            {/* Orejas encima del logo */}
-            <div style={{ position: 'absolute', top: -4, left: 8, pointerEvents: 'none' }}>
-              <CatEars color="#00bfff" opacity={0.4} size={18} />
-            </div>
-            <Cat size={22} color="#00bfff" />
+            <KittyIcon size={28} />
             <span style={{ fontWeight: 900, fontSize: 15, letterSpacing: 1, color: '#ccc' }}>
               TRADER<span style={{ color: '#00bfff' }}>CAT</span>
             </span>
-            {/* Bigotes en el logo */}
-            <div style={{ position: 'absolute', right: 6, top: '35%', pointerEvents: 'none' }}>
-              <Whiskers color="#00bfff" opacity={0.15} w={50} />
-            </div>
           </div>
 
           {/* Nav */}
