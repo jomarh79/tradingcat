@@ -29,23 +29,36 @@ const Paw = ({ size = 14, color = '#00bfff', opacity = 1, rotate = 0, style: s =
 )
 
 // Gato completo sentado — fondo decorativo del sidebar
-const CatSitting = ({ size = 70, color = '#00bfff', opacity = 0.05 }: any) => (
-  <svg width={size} height={size * 1.3} viewBox="0 0 50 65" fill={color} style={{ opacity }}>
-    <polygon points="8,20 14,4 22,20"/>
-    <polygon points="28,20 36,4 42,20"/>
-    <ellipse cx="25" cy="26" rx="14" ry="13"/>
-    {/* ojos */}
-    <ellipse cx="19" cy="24" rx="2" ry="2.5" fill="black" opacity="0.4"/>
-    <ellipse cx="31" cy="24" rx="2" ry="2.5" fill="black" opacity="0.4"/>
-    {/* nariz */}
-    <ellipse cx="25" cy="29" rx="1.5" ry="1" fill="black" opacity="0.3"/>
-    {/* cuerpo */}
-    <ellipse cx="25" cy="48" rx="13" ry="14"/>
+// Gatita sentada (colores de la gatita de Jaime) — fondo decorativo del sidebar y del login
+const CatSitting = ({ size = 70, opacity = 0.3 }: any) => (
+  <svg width={size} height={size * 1.3} viewBox="0 0 100 130" style={{ opacity }}>
+    <defs>
+      <clipPath id="catHead"><ellipse cx="50" cy="40" rx="21" ry="17.5"/></clipPath>
+    </defs>
     {/* cola */}
-    <path d="M38 57 Q50 48 46 36 Q42 28 38 34" fill="none" stroke={color} strokeWidth="3" strokeLinecap="round"/>
+    <path d="M74 116 C97 118 100 92 90 80 C86 75 88 70 93 72" fill="none" stroke="#eaa458" strokeWidth="7" strokeLinecap="round"/>
+    {/* cuerpo y cabeza */}
+    <path d="M37 54 C26 68 19 92 21 110 C22 121 34 124 50 124 C66 124 78 121 79 110 C81 92 74 68 63 54 Z" fill="#f6f0e6"/>
+    <ellipse cx="50" cy="40" rx="21" ry="17.5" fill="#f6f0e6"/>
+    {/* orejas */}
+    <path d="M30.5 35 Q29 20 32 11 Q40 14 48 24 Z" fill="#eaa458" stroke="#eaa458" strokeWidth="2" strokeLinejoin="round"/>
+    <path d="M69.5 35 Q71 20 68 11 Q60 14 52 24 Z" fill="#f0b673" stroke="#f0b673" strokeWidth="2" strokeLinejoin="round"/>
+    <g clipPath="url(#catHead)">
+      <path d="M26 22 L46 22 C47 28 44 33 40 35 C34 36 28 32 26 26 Z" fill="#eaa458"/>
+      <path d="M74 22 L54 22 C53 28 56 33 60 35 C66 36 72 32 74 26 Z" fill="#f0b673"/>
+    </g>
+    <path d="M33 16 L43 24 L32 29 Z" fill="#f2b9a8" opacity="0.8"/>
+    <path d="M67 16 L57 24 L68 29 Z" fill="#f2b9a8" opacity="0.8"/>
     {/* patas */}
-    <ellipse cx="18" cy="60" rx="5" ry="3"/>
-    <ellipse cx="32" cy="60" rx="5" ry="3"/>
+    <ellipse cx="40" cy="123" rx="9" ry="4.5" fill="#f6f0e6"/>
+    <ellipse cx="60" cy="123" rx="9" ry="4.5" fill="#f6f0e6"/>
+    <rect x="49.3" y="96" width="1.4" height="27" rx="0.7" fill="#cfc6b8"/>
+    {/* ojos (uno azul, uno verde) y nariz */}
+    <ellipse cx="42" cy="40" rx="3.6" ry="3.8" fill="#8fb0c0"/>
+    <ellipse cx="58" cy="40" rx="3.6" ry="3.8" fill="#8fb86a"/>
+    <ellipse cx="42" cy="40.3" rx="1.7" ry="2.6" fill="#1b1b1f"/>
+    <ellipse cx="58" cy="40.3" rx="1.7" ry="2.6" fill="#1b1b1f"/>
+    <path d="M47.5 46 Q50 44.5 52.5 46 Q51 49 50 49.5 Q49 49 47.5 46 Z" fill="#e79a9a"/>
   </svg>
 )
 
