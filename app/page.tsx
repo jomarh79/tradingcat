@@ -1,11 +1,11 @@
 'use client'
 
-import { useEffect, useMemo, useState, useCallback } from 'react'
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { supabase } from '@/lib/supabase'
 import { authedFetch } from '@/lib/authed-fetch'
 import { useIsMobile } from '@/lib/useIsMobile'
 import AppShell from './AppShell'
-import { CalendarClock, Coins, Newspaper, RefreshCw, ExternalLink, TrendingDown } from 'lucide-react'
+import { CalendarClock, Coins, Newspaper, RefreshCw, ExternalLink, TrendingDown, LayoutGrid } from 'lucide-react'
 
 const C = { accent: '#00bfff', success: '#22c55e', danger: '#f43f5e', warning: '#eab308', card: '#080808', border: '#1a1a1a' }
 
@@ -17,6 +17,7 @@ type EarningsEv = { date: string; epsEst: number | null; revEst: number | null; 
 type DividendEv = { exDate: string; payDate: string | null; amount: number | null }
 type Cal = { earnings: EarningsEv[]; dividends: DividendEv[] }
 type Mover = { symbol: string; price: number | null; change: number }
+type TopCap = { symbol: string; change: number; cap: number }
 type News = { id: string; symbols: string[]; headline: string; headlineEn: string; summary: string; translated?: boolean; source: string; url: string; link: string; datetime: number }
 
 // 'yyyy-MM-dd' → días que faltan desde hoy (negativo = ya pasó). Se compara en fecha local, sin horas.
@@ -64,6 +65,9 @@ export default function HomePage() {
   const [movers, setMovers] = useState<Mover[]>([])
   const [moversSource, setMoversSource] = useState('')
   const [moversLoading, setMoversLoading] = useState(true)
+  const [caps, setCaps] = useState<TopCap[]>([])
+  const [capSource, setCapSource] = useState('')
+  const [capsLoading, setCapsLoading] = useState(true)
   const [query, setQuery] = useState('')
   const [prices, setPrices] = useState<Record<string, number>>({})
   const [newsLimit, setNewsLimit] = useState(12)
@@ -98,6 +102,22 @@ export default function HomePage() {
         if (!cancelled && json.success) { setMovers(json.rows || []); setMoversSource(json.source || '') }
       } catch { /* se queda con lo anterior */ }
       finally { if (!cancelled) setMoversLoading(false) }
+    }
+    run()
+    const id = setInterval(run, 5 * 60 * 1000)
+    return () => { cancelled = true; clearInterval(id) }
+  }, [])
+
+  // Las 20 de mayor capitalización (mapa de calor); se refresca cada 5 minutos
+  useEffect(() => {
+    let cancelled = false
+    const run = async () => {
+      try {
+        const res = await authedFetch('/api/top-caps')
+        const json = await res.json()
+        if (!cancelled && json.success) { setCaps(json.rows || []); setCapSource(json.capSource || '') }
+      } catch { /* se queda con lo anterior */ }
+      finally { if (!cancelled) setCapsLoading(false) }
     }
     run()
     const id = setInterval(run, 5 * 60 * 1000)
@@ -290,23 +310,36 @@ export default function HomePage() {
               </div>
             </div>
 
-            {/* ── Mayores caídas de empresas grandes ── */}
-            <div style={{ ...box, marginBottom: 14 }}>
-              {sectionTitle(<TrendingDown size={16} color={C.danger} />, 'MAYORES CAÍDAS · EMPRESAS GRANDES',
-                <span style={{ fontSize: 10, color: '#555' }}>hoy{moversSource ? ` · ${moversSource}` : ''}</span>)}
-              {moversLoading && !movers.length ? empty('Cargando…')
-                : movers.length === 0 ? empty('Sin caídas entre las empresas grandes (o el mercado aún no tiene datos).')
-                : (
-                  <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(3, minmax(0, 1fr))' : 'repeat(6, minmax(0, 1fr))', gap: 8 }}>
-                    {movers.map(m => (
-                      <div key={m.symbol} style={{ background: '#050505', border: '1px solid rgba(244,63,94,0.18)', borderRadius: 10, padding: '9px 10px' }}>
-                        <div style={{ fontSize: 14, fontWeight: 800, color: C.accent }}>{m.symbol}</div>
-                        <div style={{ fontSize: 15, fontWeight: 900, color: C.danger, marginTop: 3 }}>{m.change.toFixed(2)}%</div>
-                        {m.price != null && <div style={{ fontSize: 10, color: '#777', marginTop: 2 }}>${m.price.toFixed(2)}</div>}
-                      </div>
-                    ))}
-                  </div>
-                )}
+            {/* ── Fila 2: mayores caídas + mayor capitalización ── */}
+            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))', gap: 14, marginBottom: 14 }}>
+
+              {/* Mayores caídas de empresas grandes */}
+              <div style={box}>
+                {sectionTitle(<TrendingDown size={16} color={C.danger} />, 'MAYORES CAÍDAS · EMPRESAS GRANDES',
+                  <span style={{ fontSize: 10, color: '#555' }}>hoy{moversSource ? ` · ${moversSource}` : ''}</span>)}
+                {moversLoading && !movers.length ? empty('Cargando…')
+                  : movers.length === 0 ? empty('Sin caídas entre las empresas grandes (o el mercado aún no tiene datos).')
+                  : (
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
+                      {movers.map(m => (
+                        <a key={m.symbol} href={`/chart?ticker=${m.symbol}`} target="_blank" rel="noopener noreferrer"
+                          style={{ display: 'block', textDecoration: 'none', background: '#050505', border: '1px solid rgba(244,63,94,0.18)', borderRadius: 10, padding: '10px 10px' }}>
+                          <div style={{ fontSize: 14, fontWeight: 800, color: C.accent }}>{m.symbol}</div>
+                          <div style={{ fontSize: 16, fontWeight: 900, color: C.danger, marginTop: 3 }}>{m.change.toFixed(2)}%</div>
+                        </a>
+                      ))}
+                    </div>
+                  )}
+              </div>
+
+              {/* Mayor capitalización: mapa de calor */}
+              <div style={box}>
+                {sectionTitle(<LayoutGrid size={16} color={C.accent} />, 'MAYOR CAPITALIZACIÓN',
+                  <span style={{ fontSize: 10, color: '#555' }}>tamaño = capitalización · color = variación de hoy{capSource === 'aprox' ? ' · tamaños aproximados' : ''}</span>)}
+                {capsLoading && !caps.length ? empty('Cargando…')
+                  : caps.length === 0 ? empty('Sin datos de mercado por ahora.')
+                  : <CapHeatmap data={caps} height={isMobile ? 260 : 230} />}
+              </div>
             </div>
 
             {/* ── Noticias ── */}
@@ -362,5 +395,98 @@ export default function HomePage() {
         )}
       </div>
     </AppShell>
+  )
+}
+
+// ── Mapa de calor de las 20 mayores empresas (tamaño = capitalización, color = variación del día) ──
+type CapBox = { x: number; y: number; w: number; h: number }
+function squarify<T extends { cap: number }>(items: T[], x: number, y: number, w: number, h: number): (T & CapBox)[] {
+  const list = items.filter(i => i.cap > 0).sort((a, b) => b.cap - a.cap)
+  const total = list.reduce((a, i) => a + i.cap, 0)
+  const out: (T & CapBox)[] = []
+  if (!list.length || w <= 0 || h <= 0 || total <= 0) return out
+  const scale = (w * h) / total
+  const areas = list.map(i => i.cap * scale)
+  const worst = (row: number[], side: number) => {
+    const sum = row.reduce((a, b) => a + b, 0)
+    return Math.max((side * side * Math.max(...row)) / (sum * sum), (sum * sum) / (side * side * Math.min(...row)))
+  }
+  let cx = x, cy = y, cw = w, ch = h, i = 0
+  while (i < list.length) {
+    const side = Math.min(cw, ch)
+    const row = [areas[i]]
+    let j = i + 1
+    while (j < list.length && worst([...row, areas[j]], side) <= worst(row, side)) { row.push(areas[j]); j++ }
+    const sum = row.reduce((a, b) => a + b, 0)
+    if (cw >= ch) {
+      const colW = sum / ch
+      let yy = cy
+      row.forEach((a, k) => { const hh = a / colW; out.push({ ...list[i + k], x: cx, y: yy, w: colW, h: hh }); yy += hh })
+      cx += colW; cw -= colW
+    } else {
+      const rowH = sum / cw
+      let xx = cx
+      row.forEach((a, k) => { const ww = a / rowH; out.push({ ...list[i + k], x: xx, y: cy, w: ww, h: rowH }); xx += ww })
+      cy += rowH; ch -= rowH
+    }
+    i = j
+  }
+  return out
+}
+
+// Gris neutro en 0%, se satura a verde (+) o rojo (−); tope en ±3% porque son variaciones de un solo día
+function capHeatColor(pct: number): string {
+  const clamp = Math.max(-3, Math.min(3, pct))
+  const t = Math.abs(clamp) / 3
+  const base = { r: 34, g: 34, b: 34 }
+  const target = clamp >= 0 ? { r: 34, g: 197, b: 94 } : { r: 244, g: 63, b: 94 }
+  const mix = (a: number, b: number) => Math.round(a + (b - a) * t)
+  return `rgb(${mix(base.r, target.r)}, ${mix(base.g, target.g)}, ${mix(base.b, target.b)})`
+}
+
+function CapHeatmap({ data, height }: { data: TopCap[]; height: number }) {
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(0)
+
+  useEffect(() => {
+    const el = wrapRef.current
+    if (!el) return
+    setWidth(el.clientWidth)
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  const tiles = useMemo(() => (width > 0 ? squarify(data, 0, 0, width, height) : []), [data, width, height])
+
+  return (
+    <div ref={wrapRef} style={{ width: '100%', height }}>
+      {width > 0 && (
+        <svg width={width} height={height} style={{ display: 'block' }}>
+          {tiles.map(t => {
+            const showName = t.w > 30 && t.h > 20
+            const showPct = showName && t.h > 36
+            const nameSize = Math.max(8, Math.min(16, t.w / (t.symbol.length * 0.85), t.h / 2.6))
+            const cx = t.x + t.w / 2, cy = t.y + t.h / 2
+            return (
+              <g key={t.symbol} style={{ cursor: 'pointer' }} onClick={() => window.open(`/chart?ticker=${t.symbol}`, '_blank', 'noopener,noreferrer')}>
+                <rect x={t.x + 1} y={t.y + 1} width={Math.max(0, t.w - 2)} height={Math.max(0, t.h - 2)} rx={4} fill={capHeatColor(t.change)} stroke="#080808" strokeWidth={1} />
+                <title>{`${t.symbol}: ${t.change >= 0 ? '+' : ''}${t.change.toFixed(2)}%`}</title>
+                {showName && (
+                  <text x={cx} y={showPct ? cy - 2 : cy + nameSize / 3} textAnchor="middle" fontSize={nameSize} fontWeight={900}
+                    fill="#fff" stroke="#000" strokeWidth={0.5} style={{ pointerEvents: 'none' }}>{t.symbol}</text>
+                )}
+                {showPct && (
+                  <text x={cx} y={cy + Math.max(10, nameSize * 0.9)} textAnchor="middle" fontSize={Math.max(8, nameSize * 0.72)} fontWeight={800}
+                    fill="#fff" stroke="#000" strokeWidth={0.4} style={{ pointerEvents: 'none' }}>
+                    {t.change >= 0 ? '+' : ''}{t.change.toFixed(2)}%
+                  </text>
+                )}
+              </g>
+            )
+          })}
+        </svg>
+      )}
+    </div>
   )
 }
