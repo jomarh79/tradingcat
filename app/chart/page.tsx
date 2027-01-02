@@ -643,6 +643,26 @@ const projection = useMemo(() => {
 
     const rangeKey = `${ticker}-${interval}`
 
+        // Etiqueta de fecha del cursor con lo que se movió esa vela (contra el cierre de la vela anterior)
+    const timeKey = (t: any): string => (t && typeof t === 'object')
+      ? `${t.year}-${String(t.month).padStart(2, '0')}-${String(t.day).padStart(2, '0')}` : String(t)
+    const chgByTime = new Map<string, number>()
+    chartData.candles.forEach((c: any, i: number) => {
+      const prev = chartData.candles[i - 1]
+      if (prev && prev.close > 0) chgByTime.set(timeKey(c.time), (c.close / prev.close - 1) * 100)
+    })
+    const crosshairTime = (t: any): string => {
+      let d: Date
+      if (typeof t === 'number') d = new Date(t * 1000)
+      else if (t && typeof t === 'object') d = new Date(Date.UTC(t.year, t.month - 1, t.day))
+      else d = new Date(`${t}T00:00:00Z`)
+      const opts: Intl.DateTimeFormatOptions = { timeZone: 'UTC', day: '2-digit', month: 'short', year: 'numeric' }
+      if (typeof t === 'number' && interval === '45min') { opts.hour = '2-digit'; opts.minute = '2-digit' }
+      const label = d.toLocaleString('es-MX', opts)
+      const pct = chgByTime.get(timeKey(t))
+      return pct == null ? label : `${label}   ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`
+    }
+
     const chart = createChart(el, {
       layout: { background: { type: ColorType.Solid, color: '#080808' }, textColor: '#999' },
       grid: { vertLines: { color: '#141414' }, horzLines: { color: '#141414' } },
@@ -650,9 +670,16 @@ const projection = useMemo(() => {
       height: el.clientHeight || CHART_HEIGHT,
       rightPriceScale: { borderColor: '#222' },
       timeScale: { borderColor: '#222', timeVisible: interval === '45min', rightOffset: 6 },
-      ...(isMobile ? { handleScroll: { vertTouchDrag: false } } : {}), // en celular el dedo vertical desplaza la página, no la gráfica
+      localization: { timeFormatter: crosshairTime },
+      ...(isMobile ? { handleScroll: { vertTouchDrag: false } } : {}),
     })
     chartRef.current = chart
+
+    // Sin los círculos del cursor en las líneas (tapaban las velas)
+    const _addSeries = chart.addSeries.bind(chart)
+    ;(chart as any).addSeries = (def: any, opts: any = {}, pane?: number) =>
+      def === LineSeries ? _addSeries(def, { crosshairMarkerVisible: false, ...opts }, pane) : _addSeries(def, opts, pane)
+
     // El chart es nuevo: se invalidan las referencias a series/líneas del anterior
     targetPriceLineRef.current = null
     tradePriceLinesRef.current = []
