@@ -52,6 +52,12 @@ class RibbonRenderer implements ICustomSeriesPaneRenderer {
       const vRatio = scope.verticalPixelRatio
       const { upColor, downColor } = this._options
 
+      // Todo lo que se dibuje se recorta al área del gráfico
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(0, 0, scope.bitmapSize.width, scope.bitmapSize.height)
+      ctx.clip()
+
       // Un tramo continuo del mismo color se dibuja como UN solo polígono (borde de arriba hacia delante,
       // borde de abajo hacia atrás). Antes se rellenaba un cuadrilátero por vela, y con colores
       // semitransparentes las uniones se veían como rayitas.
@@ -75,7 +81,14 @@ class RibbonRenderer implements ICustomSeriesPaneRenderer {
 
       let prev: Pt | null = null
 
-      for (const bar of this._data.bars) {
+      // Solo las velas visibles (+1 de margen a cada lado). `bars` trae TODA la serie: las de fuera de pantalla
+      // unían precios muy distintos y dejaban cintas inclinadas en los bordes.
+      const all = this._data.bars
+      const vr = this._data.visibleRange
+      const from = vr ? Math.max(0, vr.from - 1) : 0
+      const to = vr ? Math.min(all.length - 1, vr.to + 1) : all.length - 1
+      for (let i = from; i <= to; i++) {
+        const bar = all[i]
         const d = bar.originalData as RibbonData
         // Sin datos o fuera de la escala de precios: se corta la cinta en vez de dibujar hasta y=0
         const yFastRaw = isFiniteNum(d.fast) ? priceConverter(d.fast) : null
@@ -123,6 +136,7 @@ class RibbonRenderer implements ICustomSeriesPaneRenderer {
         prev = cur
       }
       flush()
+      ctx.restore()
     })
   }
 }
