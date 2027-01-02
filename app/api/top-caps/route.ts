@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 // Si no se consigue ninguna capitalización, el tamaño sale por el orden de esta lista (aproximado) y se avisa en capSource.
 
 const CANDIDATES = [
-  "NVDA", "AAPL", "MSFT", "GOOGL", "AMZN", "META", "AVGO", "TSLA", "BRK.B", "LLY",
+  "NVDA", "AAPL", "MSFT", "GOOG", "AMZN", "META", "AVGO", "TSLA", "BRK.B", "LLY",
   "JPM", "WMT", "V", "ORCL", "XOM", "MA", "NFLX", "COST", "JNJ", "PLTR",
   "HD", "BAC", "ABBV", "PG", "TSM", "AMD", "UNH", "CVX", "KO", "CRM",
 ];
